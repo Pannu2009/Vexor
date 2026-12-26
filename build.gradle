@@ -95,7 +95,9 @@ tasks.register('verifyJar') {
         def runId = System.getenv('VEXOR_CI_RUN_ID') ?: 'unknown-local'
         def runAttempt = System.getenv('VEXOR_CI_RUN_ATTEMPT') ?: 'unknown-local'
         if (commit != 'unknown-local') {
-            assert commit ==~ /[0-9a-f]{40}/ : "VEXOR_COMMIT not a full SHA: ${commit}"
+            // SHA-256 repo: full commit id is 64 hex (40 accepted for SHA-1).
+            assert commit ==~ /[0-9a-f]{40}|[0-9a-f]{64}/ :
+                "VEXOR_COMMIT not a full SHA: ${commit}"
         }
         println "verifyJar OK ${jarFile.name} ${jarFile.length()} bytes sha256=${sha} commit=${commit} run=${runId}"
         new File(layout.buildDirectory.get().asFile, 'verify-jar.txt').text =
