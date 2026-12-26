@@ -16,9 +16,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(AbstractClientPlayer.class)
 public abstract class AbstractClientPlayerMixin {
+    private static boolean vexor$observed;
     @Inject(method = "getFieldOfViewModifier()F", at = @At("HEAD"), cancellable = true)
     private void vexor$skipFovEffectWhenOff(CallbackInfoReturnable<Float> cir) {
-        MixinDiagnosticsLog.mark("AbstractClientPlayerMixin");
+        // Diagnostics fast path: after the first call this is one plain
+        // boolean read — no synchronized set, hash or log on the hot path.
+        if (!vexor$observed) {
+            vexor$observed = true;
+            MixinDiagnosticsLog.mark("AbstractClientPlayerMixin");
+        }
         try {
         if (VexorConfig.moduleAllowed("small-skips") && VexorConfig.skipFovEffectWhenOff
                 && SkipLogic.fovEffectIsOff(Minecraft.getInstance().options.fovEffectScale().get())) {

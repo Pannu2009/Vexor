@@ -9,7 +9,10 @@ import java.util.Set;
  * Mixin application diagnostics. VEXOR mixins are fail-soft
  * ({@code defaultRequire: 0}, {@code required: false}) so a changed vanilla
  * signature disables a feature instead of crashing — but fail-soft must not
- * be silent. Each mixin handler reports its first execution here; anything
+ * be silent. Each mixin handler reports its first execution here through
+ * a per-handler plain-boolean fast path, so after the first call there is
+ * no synchronized set operation, hash or log on the hot path (log-once
+ * and cost-once); anything
  * in {@link #EXPECTED} that never reports is listed as not-yet-observed in
  * the summary (log + {@code /vexor diagnostics}), so a silently skipped
  * mixin is visible instead of masquerading as a working feature.

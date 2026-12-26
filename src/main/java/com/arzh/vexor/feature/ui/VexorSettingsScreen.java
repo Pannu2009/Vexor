@@ -34,10 +34,16 @@ import net.minecraft.network.chat.Component;
  * {@code VexorConfig} volatile snapshot (applies live) and persisted
  * per-field to the TOML config via {@code VexorConfig.persistField} —
  * never wholesale, so unrelated fields and external edits are not
- * overwritten. Slider writes are debounced
- * ({@link ConfigWriteLogic.Debouncer}); closing the screen flushes any
- * pending field. The Adaptive tab stages a preset diff first and only
- * applies on Confirm, with Undo restoring the previous values.
+ * overwritten. "Saved" is shown only when the write verifiably landed;
+ * a failed write is shown live-only, stays dirty, and is retried.
+ * Slider writes are debounced ({@link ConfigWriteLogic.Debouncer});
+ * closing the screen flushes any pending field and cancels any staged
+ * adaptive diff. The Adaptive tab stages an exact preset diff first
+ * (Balanced = the analysis recommendation) and only applies that diff
+ * on Confirm while it is fresh; Undo restores only fields the apply
+ * changed and never clobbers later manual changes. While the adaptive
+ * module is gated (safe mode / kill list / compat), the engine blocks
+ * staging, applying and undo.
  *
  * <p>Safe mode and the early kill list still win over these switches
  * ({@code VexorConfig.moduleAllowed}); a blocked row is labelled as such
@@ -70,7 +76,7 @@ public final class VexorSettingsScreen extends Screen {
     private Values values;
     private Tab selectedTab = Tab.CULLING;
     private String query = "";
-    private String status = "Changes apply live and are saved.";
+    private String status = "Changes apply live; save result shown per change.";
     private boolean firstInit = true;
     private boolean building;
 
@@ -89,6 +95,7 @@ public final class VexorSettingsScreen extends Screen {
     private final ConfigWriteLogic.Debouncer writeDebouncer =
             new ConfigWriteLogic.Debouncer();
     private final List<Button> adaptiveButtons = new ArrayList<>();
+    private int tickCount;
     private List<String> adaptiveLines = List.of(
             "Adaptive: analyse this PC and modpack, then pick",
             "Fastest, Balanced or Best Video. You see the exact",
@@ -167,11 +174,17 @@ public final class VexorSettingsScreen extends Screen {
         }
     }
 
-    /** Immediate per-field save (toggles, text, reset). */
+    /**
+     * Immediate per-field save (toggles, text). Status says "saved" only
+     * when the file write verifiably landed; a failed write is reported
+     * live-only with the write queued for retry.
+     */
     private void applyChange(String id, String statusText) {
         writeField(id);
-        VexorConfig.persistField(id);
-        status = statusText;
+        boolean saved = VexorConfig.persistField(id);
+        status = statusText + (saved
+                ? " (live, saved)"
+                : " (live only — file save FAILED, queued for retry)");
     }
 
     /** Slider save: live now, TOML write debounced per field. */
@@ -182,6 +195,8 @@ public final class VexorSettingsScreen extends Screen {
     }
 
     private void flushPendingWrites() {
+        // Failures stay queued in VexorConfig.pendingPersistFields for
+        // retry (and are logged there); they are never reported as saved.
         for (String id : writeDebouncer.drainAll()) {
             VexorConfig.persistField(id);
         }
@@ -368,19 +383,9 @@ public final class VexorSettingsScreen extends Screen {
         if (AdaptiveEngine.lastAnalysis() == null) {
             AdaptiveEngine.analyse();
         }
-        List<AdaptiveLogic.Change> diff = AdaptiveEngine.stage(preset);
-        List<String> lines = new ArrayList<>();
-        if (diff.isEmpty()) {
-            lines.add(preset.displayName()
-                    + " already matches your current VEXOR settings.");
-            lines.add("Nothing to apply.");
-        } else {
-            lines.add(preset.displayName() + " would change:");
-            for (AdaptiveLogic.Change c : diff) lines.add("  " + c.line());
-            lines.add("Press Confirm apply to write these VEXOR settings");
-            lines.add("(saved per-field). Nothing has changed yet.");
-        }
-        adaptiveLines = lines;
+        // Engine enforces the adaptive gate, Balanced -> recommendation,
+        // exact staged diff and expiry; the screen only shows its lines.
+        adaptiveLines = AdaptiveEngine.stage(preset).lines();
     }
 
     private Button toggleButton(OptionDef def, int x) {
@@ -392,8 +397,7 @@ public final class VexorSettingsScreen extends Screen {
                             values = SettingsLogic.withBool(values, def.id(), next);
                             b.setMessage(Component.literal(SettingsLogic.formatBool(next)));
                             applyChange(def.id(),
-                                    def.label() + ": " + SettingsLogic.formatBool(next)
-                                            + " (live, saved)");
+                                    def.label() + ": " + SettingsLogic.formatBool(next));
                         })
                 .bounds(x, listTop, controlWidth, CONTROL_HEIGHT)
                 .build();
@@ -425,7 +429,7 @@ public final class VexorSettingsScreen extends Screen {
         values = SettingsLogic.withWhitelist(values, SettingsLogic.parseWhitelist(text));
         int dropped = SettingsLogic.whitelistDroppedCount(text);
         applyChange("distance_whitelist",
-                "Always-draw list saved"
+                "Always-draw list"
                         + (dropped > 0 ? " — " + dropped + " invalid entr"
                                 + (dropped == 1 ? "y" : "ies") + " ignored" : ""));
     }
@@ -434,12 +438,17 @@ public final class VexorSettingsScreen extends Screen {
         flushWhitelist();
         List<OptionDef> shown = visibleOptions();
         values = SettingsLogic.withDefaults(values, shown);
+        int failed = 0;
         for (OptionDef def : shown) {
             writeField(def.id());
-            VexorConfig.persistField(def.id());
+            if (!VexorConfig.persistField(def.id())) failed++;
         }
         status = "Reset " + shown.size() + " shown setting"
-                + (shown.size() == 1 ? "" : "s") + " to defaults (live, saved).";
+                + (shown.size() == 1 ? "" : "s") + " to defaults"
+                + (failed == 0 ? " (live, saved)."
+                        : " (live only — file save FAILED for " + failed
+                                + " setting" + (failed == 1 ? "" : "s")
+                                + ", queued for retry).");
         buildRows();
     }
 
@@ -586,9 +595,22 @@ public final class VexorSettingsScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
-        for (String id : writeDebouncer.drainDue(System.currentTimeMillis(),
+        // Due slider fields: remove only on a verified save; a failed
+        // write stays dirty and is retried after another debounce delay.
+        long nowMs = System.currentTimeMillis();
+        for (String id : writeDebouncer.dueFields(nowMs,
                 ConfigWriteLogic.DEFAULT_DEBOUNCE_MS)) {
-            VexorConfig.persistField(id);
+            if (VexorConfig.persistField(id)) {
+                writeDebouncer.remove(id);
+                status = "Saved " + id + " (live, saved).";
+            } else {
+                writeDebouncer.markFailed(id, nowMs);
+                status = "Could not save " + id
+                        + " to file — live only, will retry.";
+            }
+        }
+        if (++tickCount % 20 == 0) {
+            VexorConfig.retryPendingPersists();
         }
         if (whitelistDirty && SettingsLogic.autosaveDue(true, whitelistEditedMs,
                 System.currentTimeMillis(), WHITELIST_AUTOSAVE_DELAY_MS)) {
@@ -639,7 +661,7 @@ public final class VexorSettingsScreen extends Screen {
         // Header.
         graphics.drawString(this.font, "VEXOR Settings", panelX + 12, panelY + 10,
                 TEXT_MAIN, true);
-        String sessionNote = "live - saved per setting";
+        String sessionNote = "live - per-setting save";
         graphics.drawString(this.font, sessionNote,
                 panelX + panelWidth - 12 - this.font.width(sessionNote), panelY + 10,
                 ACCENT, false);
@@ -695,7 +717,8 @@ public final class VexorSettingsScreen extends Screen {
                     this.font.plainSubstrByWidth(label, labelWidth),
                     labelX, y + 5, blocked ? BLOCKED : TEXT_MAIN, false);
             String help = blocked
-                    ? "Blocked by safe mode / kill list - value kept for later."
+                    ? "Blocked (" + VexorConfig.moduleGateReason(def.gateModule())
+                            + ") - value kept for later."
                     : def.help();
             graphics.drawString(this.font,
                     this.font.plainSubstrByWidth(help, labelWidth),
@@ -760,6 +783,7 @@ public final class VexorSettingsScreen extends Screen {
 
     @Override
     public void onClose() {
+        AdaptiveEngine.cancelStaged(); // staged diff dies with the screen
         flushWhitelist();
         flushPendingWrites();
         if (this.minecraft != null) {
@@ -769,6 +793,7 @@ public final class VexorSettingsScreen extends Screen {
 
     @Override
     public void removed() {
+        AdaptiveEngine.cancelStaged();
         flushWhitelist();
         flushPendingWrites();
         super.removed();

@@ -303,10 +303,17 @@ public final class AdaptiveLogic {
         public static ConfigSnapshot fromMap(java.util.Map<String, String> m) {
             if (m == null) return null;
             try {
+                int entityDist = Integer.parseInt(m.get("entity_draw_distance").trim());
+                int beDist = Integer.parseInt(m.get("block_entity_draw_distance").trim());
+                // Same range as the config spec (0..512); a corrupt or
+                // hand-edited undo file outside it is rejected whole.
+                if (entityDist < 0 || entityDist > 512 || beDist < 0 || beDist > 512) {
+                    return null;
+                }
                 return new ConfigSnapshot(
                         parseBool(m.get("hide_behind_walls")),
-                        Integer.parseInt(m.get("entity_draw_distance").trim()),
-                        Integer.parseInt(m.get("block_entity_draw_distance").trim()),
+                        entityDist,
+                        beDist,
                         parseBool(m.get("hide_backs")),
                         parseBool(m.get("show_rain_and_snow")),
                         parseBool(m.get("skip_empty_particles")),
@@ -316,11 +323,89 @@ public final class AdaptiveLogic {
             }
         }
 
+        /** Value of one field by settings-catalogue id; null if unknown. */
+        public Object valueOf(String fieldId) {
+            if (fieldId == null) return null;
+            return switch (fieldId) {
+                case "hide_behind_walls" -> hideBehindWalls;
+                case "entity_draw_distance" -> entityDrawDistance;
+                case "block_entity_draw_distance" -> blockEntityDrawDistance;
+                case "hide_backs" -> hideBacks;
+                case "show_rain_and_snow" -> showRainAndSnow;
+                case "skip_empty_particles" -> skipEmptyParticles;
+                case "skip_fov_effect_when_off" -> skipFovEffectWhenOff;
+                default -> null;
+            };
+        }
+
+        /** Copy with one field replaced from {@code other}; unknown id = this. */
+        public ConfigSnapshot withFieldFrom(String fieldId, ConfigSnapshot other) {
+            if (other == null || other.valueOf(fieldId) == null) return this;
+            return new ConfigSnapshot(
+                    fieldId.equals("hide_behind_walls") ? other.hideBehindWalls : hideBehindWalls,
+                    fieldId.equals("entity_draw_distance") ? other.entityDrawDistance : entityDrawDistance,
+                    fieldId.equals("block_entity_draw_distance") ? other.blockEntityDrawDistance : blockEntityDrawDistance,
+                    fieldId.equals("hide_backs") ? other.hideBacks : hideBacks,
+                    fieldId.equals("show_rain_and_snow") ? other.showRainAndSnow : showRainAndSnow,
+                    fieldId.equals("skip_empty_particles") ? other.skipEmptyParticles : skipEmptyParticles,
+                    fieldId.equals("skip_fov_effect_when_off") ? other.skipFovEffectWhenOff : skipFovEffectWhenOff);
+        }
+
         private static boolean parseBool(String v) {
             if ("true".equals(v)) return true;
             if ("false".equals(v)) return false;
             throw new IllegalArgumentException("bad boolean: " + v);
         }
+    }
+
+    /**
+     * The preset a staged pick actually applies. Balanced is the adaptive
+     * goal: it resolves to the analysis recommendation (Fastest / Balanced /
+     * Best Video), never silently to literal Balanced values. Fastest and
+     * Best Video apply exactly as named. A missing recommendation falls
+     * back to literal Balanced.
+     */
+    public static PresetLogic.Preset resolveEffectivePreset(
+            PresetLogic.Preset requested, PresetLogic.Preset balancedRecommendation) {
+        if (requested == null) return PresetLogic.Preset.BALANCED;
+        if (requested != PresetLogic.Preset.BALANCED) return requested;
+        return balancedRecommendation == null
+                ? PresetLogic.Preset.BALANCED : balancedRecommendation;
+    }
+
+    /** How long a staged diff stays confirmable (ms). */
+    public static final long STAGED_TTL_MS = 120_000L;
+
+    /** True when a diff staged at {@code stagedAtMs} may no longer confirm. */
+    public static boolean stagedExpired(long stagedAtMs, long nowMs) {
+        return stagedAtMs <= 0 || nowMs < stagedAtMs
+                || nowMs - stagedAtMs > STAGED_TTL_MS;
+    }
+
+    /**
+     * Undo plan restricted to fields the apply actually changed. A field
+     * whose current value no longer equals the applied value was changed
+     * manually after the apply and is skipped (never clobbered); the rest
+     * restore to their pre-apply values.
+     */
+    public record UndoPlan(java.util.List<String> restoreFieldIds, java.util.List<String> skippedFieldIds) {}
+
+    public static UndoPlan undoPlan(java.util.List<String> appliedFieldIds,
+                                    ConfigSnapshot appliedTarget,
+                                    ConfigSnapshot current) {
+        java.util.List<String> restore = new java.util.ArrayList<>();
+        java.util.List<String> skipped = new java.util.ArrayList<>();
+        if (appliedFieldIds != null && appliedTarget != null && current != null) {
+            for (String fieldId : appliedFieldIds) {
+                Object applied = appliedTarget.valueOf(fieldId);
+                if (applied != null && applied.equals(current.valueOf(fieldId))) {
+                    restore.add(fieldId);
+                } else if (applied != null) {
+                    skipped.add(fieldId);
+                }
+            }
+        }
+        return new UndoPlan(java.util.List.copyOf(restore), java.util.List.copyOf(skipped));
     }
 
     /** Snapshot a preset would produce for the VEXOR-owned fields. */

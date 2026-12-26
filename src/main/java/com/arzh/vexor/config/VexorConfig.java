@@ -1,8 +1,11 @@
 package com.arzh.vexor.config;
 
+import com.mojang.logging.LogUtils;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import net.neoforged.neoforge.common.ModConfigSpec;
+import org.slf4j.Logger;
 
 /**
  * Two-layer config: NeoForge CLIENT/COMMON specs with plain-words keys, plus a
@@ -11,6 +14,7 @@ import net.neoforged.neoforge.common.ModConfigSpec;
  * safe. Early-config gates (safe mode / killed modules) always win.
  */
 public final class VexorConfig {
+    private static final Logger LOGGER = LogUtils.getLogger();
     public static final ModConfigSpec CLIENT_SPEC;
     public static final ModConfigSpec COMMON_SPEC;
 
@@ -140,8 +144,105 @@ public final class VexorConfig {
                 && !compatGatedModules.contains(moduleId);
     }
 
-    /** Re-read specs into the snapshot; unloaded specs keep prior values. */
+    /** Why a module is gated, in plain words; empty when it is allowed. */
+    public static String moduleGateReason(String moduleId) {
+        if (safeMode) return "safe mode";
+        if (killedModules.contains(moduleId)) return "killed by early config";
+        if (compatGatedModules.contains(moduleId)) return "compat overlap gate";
+        return "";
+    }
+
+    /**
+     * Fields whose live snapshot value could not be written to TOML yet
+     * (spec not loaded, set threw, read-back mismatch). They stay queued
+     * here and are retried by {@link #retryPendingPersists()} instead of
+     * being silently dropped while the UI claims "saved".
+     */
+    private static final Set<String> pendingPersistFields =
+            ConcurrentHashMap.newKeySet();
+    private static final Set<String> persistFailureLogged =
+            ConcurrentHashMap.newKeySet();
+
+    /** Fields currently live-only because their file write has not landed. */
+    public static Set<String> pendingPersistFields() {
+        return Set.copyOf(pendingPersistFields);
+    }
+
+    /**
+     * Retry every queued field write once.
+     * @return how many fields are still pending after the retry
+     */
+    public static int retryPendingPersists() {
+        for (String fieldId : Set.copyOf(pendingPersistFields)) {
+            persistField(fieldId);
+        }
+        return pendingPersistFields.size();
+    }
+
+    /**
+     * Re-read specs into the snapshot; unloaded specs keep prior values.
+     * Fields with a pending (failed) persist keep their live snapshot
+     * value across the reload, so a retry writes the user's value and
+     * not the reverted TOML value.
+     */
     public static void refresh() {
+        java.util.Map<String, Object> pendingLive = new java.util.HashMap<>();
+        for (String fieldId : pendingPersistFields) {
+            Object v = snapshotValue(fieldId);
+            if (v != null) pendingLive.put(fieldId, v);
+        }
+        refreshFromSpecs();
+        pendingLive.forEach(VexorConfig::restoreSnapshotValue);
+    }
+
+    private static Object snapshotValue(String fieldId) {
+        return switch (fieldId) {
+            case "verbose_logging" -> verboseLogging;
+            case "hide_behind_walls" -> hideBehindWalls;
+            case "entity_draw_distance" -> entityDrawDistance;
+            case "block_entity_draw_distance" -> blockEntityDrawDistance;
+            case "distance_whitelist" -> distanceWhitelist;
+            case "hide_backs" -> hideBacks;
+            case "skip_empty_particles" -> skipEmptyParticles;
+            case "skip_tutorial" -> skipTutorial;
+            case "skip_fov_effect_when_off" -> skipFovEffectWhenOff;
+            case "hide_popups" -> hidePopups;
+            case "show_rain_and_snow" -> showRainAndSnow;
+            case "particle_cap" -> particleCapPer50ms;
+            case "merge_xp_orbs" -> mergeXpOrbs;
+            case "xp_merge_radius" -> xpMergeRadius;
+            case "xp_max_value" -> xpMaxValue;
+            default -> null;
+        };
+    }
+
+    private static void restoreSnapshotValue(String fieldId, Object v) {
+        switch (fieldId) {
+            case "verbose_logging" -> verboseLogging = (Boolean) v;
+            case "hide_behind_walls" -> hideBehindWalls = (Boolean) v;
+            case "entity_draw_distance" -> entityDrawDistance = (Integer) v;
+            case "block_entity_draw_distance" -> blockEntityDrawDistance = (Integer) v;
+            case "distance_whitelist" -> setDistanceWhitelist(castStringSet(v));
+            case "hide_backs" -> hideBacks = (Boolean) v;
+            case "skip_empty_particles" -> skipEmptyParticles = (Boolean) v;
+            case "skip_tutorial" -> skipTutorial = (Boolean) v;
+            case "skip_fov_effect_when_off" -> skipFovEffectWhenOff = (Boolean) v;
+            case "hide_popups" -> hidePopups = (Boolean) v;
+            case "show_rain_and_snow" -> showRainAndSnow = (Boolean) v;
+            case "particle_cap" -> particleCapPer50ms = (Integer) v;
+            case "merge_xp_orbs" -> mergeXpOrbs = (Boolean) v;
+            case "xp_merge_radius" -> xpMergeRadius = (Double) v;
+            case "xp_max_value" -> xpMaxValue = (Integer) v;
+            default -> { }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Set<String> castStringSet(Object v) {
+        return (Set<String>) v;
+    }
+
+    private static void refreshFromSpecs() {
         verboseLogging = read(VERBOSE_LOGGING::get, verboseLogging);
         hideBehindWalls = read(HIDE_BEHIND_WALLS::get, hideBehindWalls);
         entityDrawDistance = read(ENTITY_DRAW_DISTANCE::get, entityDrawDistance);
@@ -180,39 +281,81 @@ public final class VexorConfig {
      * slider moved could overwrite a config reload (or a hand edit) that
      * landed while the settings screen was open. Slider writes are
      * debounced by the screen via {@link ConfigWriteLogic.Debouncer};
-     * each due field is written exactly once through here. Unloaded specs
-     * are skipped (the live snapshot still applies this session).
+     * each due field is written exactly once through here.
+     *
+     * <p>Honest result: returns true only when the owning spec is loaded,
+     * the set did not throw, and reading the value back matches the
+     * snapshot. On any failure the field is queued in
+     * {@link #pendingPersistFields()} for retry and false is returned, so
+     * callers must not claim "saved" — the live snapshot still applies
+     * this session, but the file does not have it yet.
      *
      * @param fieldId settings-catalogue id, e.g. "entity_draw_distance"
-     * @return false for an unknown field id
+     * @return true only if the value is verifiably in the loaded spec
      */
     public static boolean persistField(String fieldId) {
         if (fieldId == null) return false;
-        switch (fieldId) {
-            case "verbose_logging" -> write(() -> VERBOSE_LOGGING.set(verboseLogging));
-            case "hide_behind_walls" -> write(() -> HIDE_BEHIND_WALLS.set(hideBehindWalls));
-            case "entity_draw_distance" -> write(() -> ENTITY_DRAW_DISTANCE.set(entityDrawDistance));
+        Boolean ok = switch (fieldId) {
+            case "verbose_logging" -> write(CLIENT_SPEC, VERBOSE_LOGGING, verboseLogging);
+            case "hide_behind_walls" -> write(CLIENT_SPEC, HIDE_BEHIND_WALLS, hideBehindWalls);
+            case "entity_draw_distance" ->
+                    write(CLIENT_SPEC, ENTITY_DRAW_DISTANCE, entityDrawDistance);
             case "block_entity_draw_distance" ->
-                    write(() -> BLOCK_ENTITY_DRAW_DISTANCE.set(blockEntityDrawDistance));
-            case "distance_whitelist" ->
-                    write(() -> DISTANCE_WHITELIST.set(String.join(",", distanceWhitelist)));
-            case "hide_backs" -> write(() -> HIDE_BACKS.set(hideBacks));
-            case "skip_empty_particles" -> write(() -> SKIP_EMPTY_PARTICLES.set(skipEmptyParticles));
-            case "skip_tutorial" -> write(() -> SKIP_TUTORIAL.set(skipTutorial));
+                    write(CLIENT_SPEC, BLOCK_ENTITY_DRAW_DISTANCE, blockEntityDrawDistance);
+            case "distance_whitelist" -> writeWhitelist();
+            case "hide_backs" -> write(CLIENT_SPEC, HIDE_BACKS, hideBacks);
+            case "skip_empty_particles" ->
+                    write(CLIENT_SPEC, SKIP_EMPTY_PARTICLES, skipEmptyParticles);
+            case "skip_tutorial" -> write(CLIENT_SPEC, SKIP_TUTORIAL, skipTutorial);
             case "skip_fov_effect_when_off" ->
-                    write(() -> SKIP_FOV_EFFECT_WHEN_OFF.set(skipFovEffectWhenOff));
-            case "hide_popups" -> write(() -> HIDE_POPUPS.set(hidePopups));
-            case "show_rain_and_snow" -> write(() -> SHOW_RAIN_AND_SNOW.set(showRainAndSnow));
-            case "particle_cap" -> write(() -> PARTICLE_CAP_PER_50MS.set(particleCapPer50ms));
-            case "merge_xp_orbs" -> write(() -> MERGE_XP_ORBS.set(mergeXpOrbs));
-            case "xp_merge_radius" -> write(() -> XP_MERGE_RADIUS.set(xpMergeRadius));
-            case "xp_max_value" -> write(() -> XP_MAX_VALUE.set(xpMaxValue));
-            default -> { return false; }
+                    write(CLIENT_SPEC, SKIP_FOV_EFFECT_WHEN_OFF, skipFovEffectWhenOff);
+            case "hide_popups" -> write(CLIENT_SPEC, HIDE_POPUPS, hidePopups);
+            case "show_rain_and_snow" ->
+                    write(CLIENT_SPEC, SHOW_RAIN_AND_SNOW, showRainAndSnow);
+            case "particle_cap" -> write(CLIENT_SPEC, PARTICLE_CAP_PER_50MS, particleCapPer50ms);
+            case "merge_xp_orbs" -> write(COMMON_SPEC, MERGE_XP_ORBS, mergeXpOrbs);
+            case "xp_merge_radius" -> write(COMMON_SPEC, XP_MERGE_RADIUS, xpMergeRadius);
+            case "xp_max_value" -> write(COMMON_SPEC, XP_MAX_VALUE, xpMaxValue);
+            default -> null;
+        };
+        if (ok == null) return false; // unknown field id
+        if (ok) {
+            pendingPersistFields.remove(fieldId);
+            persistFailureLogged.remove(fieldId);
+        } else {
+            pendingPersistFields.add(fieldId);
+            if (persistFailureLogged.add(fieldId)) {
+                LOGGER.warn("VEXOR config: could not save field '{}' to file "
+                        + "(spec not loaded or write failed); live value applies "
+                        + "this session and the write is queued for retry", fieldId);
+            }
         }
+        return ok;
+    }
+
+    private static <T> boolean write(ModConfigSpec spec,
+                                     ModConfigSpec.ConfigValue<T> value, T snapshot) {
+        try {
+            if (!spec.isLoaded()) return false;
+            value.set(snapshot);
+            T back = value.get();
+            return snapshot == null ? back == null : snapshot.equals(back);
+        } catch (RuntimeException | LinkageError e) {
+            return false;
+        }
+    }
+
+    private static boolean writeWhitelist() {
+        // Sorted join: deterministic TOML, no churn between saves.
+        java.util.List<String> sorted = new java.util.ArrayList<>(distanceWhitelist);
+        java.util.Collections.sort(sorted);
+        if (!write(CLIENT_SPEC, DISTANCE_WHITELIST, String.join(",", sorted))) {
+            return false;
+        }
+        // Read-back already matched the exact string written.
         return true;
     }
 
-    private static void write(Runnable r){ try{r.run();}catch(RuntimeException|LinkageError ignored){} }
     private static <T> T read(Supplier<T> getter, T fallback) {
         try {
             T v = getter.get();

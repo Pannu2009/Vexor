@@ -52,6 +52,36 @@ public final class ConfigWriteLogic {
             return due;
         }
 
+        /**
+         * Fields quiet for at least {@code delayMs}, in mark order, WITHOUT
+         * removing them. The caller writes each field and calls
+         * {@link #remove(String)} only on success; on failure it calls
+         * {@link #markFailed(String, long)} so the field stays dirty and is
+         * retried after another quiet delay instead of being lost.
+         */
+        public List<String> dueFields(long nowMs, long delayMs) {
+            List<String> due = new ArrayList<>();
+            for (Map.Entry<String, Long> e : dirtySinceMs.entrySet()) {
+                if (nowMs - e.getValue() >= Math.max(0L, delayMs)) due.add(e.getKey());
+            }
+            return due;
+        }
+
+        /** Drop one field after its write succeeded. */
+        public void remove(String fieldId) {
+            if (fieldId != null) dirtySinceMs.remove(fieldId);
+        }
+
+        /**
+         * A write failed: keep the field dirty and restart its quiet timer
+         * so the next {@link #dueFields} retry happens after the debounce
+         * delay, not on the very next tick.
+         */
+        public void markFailed(String fieldId, long nowMs) {
+            if (fieldId == null || fieldId.isBlank()) return;
+            dirtySinceMs.put(fieldId, nowMs);
+        }
+
         /** Every dirty field (screen close / tab switch), clearing the set. */
         public List<String> drainAll() {
             List<String> all = new ArrayList<>(dirtySinceMs.keySet());

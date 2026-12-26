@@ -14,12 +14,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Render-only block-entity distance culling hook. */
 @Mixin(BlockEntityRenderDispatcher.class)
 public abstract class BlockEntityRenderDispatcherMixin {
+    private static boolean vexor$observed;
     @Inject(method = "render(Lnet/minecraft/world/level/block/entity/BlockEntity;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;)V",
             at = @At("HEAD"), cancellable = true)
     private void vexor$cullBlockEntity(BlockEntity blockEntity, float partialTick,
                                        PoseStack poseStack, MultiBufferSource bufferSource,
                                        CallbackInfo ci) {
-        MixinDiagnosticsLog.mark("BlockEntityRenderDispatcherMixin");
+        // Diagnostics fast path: after the first call this is one plain
+        // boolean read — no synchronized set, hash or log on the hot path.
+        if (!vexor$observed) {
+            vexor$observed = true;
+            MixinDiagnosticsLog.mark("BlockEntityRenderDispatcherMixin");
+        }
         if (ClientCulling.shouldHideBlockEntity(blockEntity)) ci.cancel();
     }
 }

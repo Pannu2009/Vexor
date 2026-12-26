@@ -7,8 +7,10 @@
 - **ChatGPT** — project lead and architecture reviewer.
 - **Muse** — implementer.
 
-No other person or AI system is a member of the VEXOR team or holds a review,
-implementation, or approval role in this project.
+An independent code review of the 0.4.1-rc2 tree was performed by an
+external reviewer (Agent 2, 2026-12-25); its P1 findings drove the
+0.4.2-rc3 correction pass. The reviewer holds no implementation or
+approval role.
 
 ## Platform and tooling
 
@@ -28,7 +30,7 @@ only VEXOR's own code, assets, and documentation.
 
 ## Third-party code and assets
 
-**None.** As of M0, VEXOR contains no third-party source code, no shaded or
+**None.** As of 0.4.2-rc3, VEXOR contains no third-party source code, no shaded or
 bundled libraries, no jar-in-jar dependencies, and no third-party textures,
 models, sounds, or other assets. Its only runtime dependencies are Minecraft
 and NeoForge themselves.

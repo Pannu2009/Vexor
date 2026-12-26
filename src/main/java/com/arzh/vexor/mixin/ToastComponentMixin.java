@@ -17,10 +17,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ToastComponent.class)
 public abstract class ToastComponentMixin {
+    private static boolean vexor$observed;
     @Inject(method = "addToast(Lnet/minecraft/client/gui/components/toasts/Toast;)V",
             at = @At("HEAD"), cancellable = true)
     private void vexor$hidePopupQueue(Toast toast, CallbackInfo ci) {
-        MixinDiagnosticsLog.mark("ToastComponentMixin");
+        // Diagnostics fast path: after the first call this is one plain
+        // boolean read — no synchronized set, hash or log on the hot path.
+        if (!vexor$observed) {
+            vexor$observed = true;
+            MixinDiagnosticsLog.mark("ToastComponentMixin");
+        }
         if (VexorConfig.moduleAllowed("popups-weather") && VexorConfig.hidePopups) ci.cancel();
     }
 

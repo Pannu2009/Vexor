@@ -1,7 +1,11 @@
 package com.arzh.vexor.feature.xp;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Pure XP-orb merge planning. Total XP is preserved exactly: a group is only
@@ -30,15 +34,67 @@ public final class XpMergeLogic {
     }
 
     /**
-     * Rotating scan window: where the next bounded entity scan should
-     * start so orbs beyond the per-pass examined cap are reached on later
-     * passes instead of starving behind the same first entities forever.
-     * A completed full scan ({@code reachedEnd}) restarts at 0.
+     * Cursor over a live entity iterable with a TRUE per-pass iteration
+     * bound: one {@link #scanWindow} call calls {@code next()} at most
+     * {@code budget} times in total, including the wrap back to the head
+     * when the tail is reached. There is no skip loop, so a huge entity
+     * list cannot make one pass iterate more than the budget (the old
+     * offset design iterated every skipped entity uncounted). The cursor
+     * persists between passes, so entities past the budget are reached on
+     * later passes instead of starving behind the same first entities.
+     *
+     * <p>The underlying iterable may change between passes; if its
+     * iterator throws (concurrent modification in a modded environment)
+     * the cursor resets and the window returns what it already matched.
      */
-    public static int nextScanOffset(int offset, int examined, boolean reachedEnd) {
-        if (reachedEnd || examined <= 0) return 0;
-        long next = (long) Math.max(0, offset) + examined;
-        return next > Integer.MAX_VALUE ? 0 : (int) next;
+    public static final class ScanCursor<T> {
+        private Iterator<T> iterator;
+
+        /** One bounded window: matched items + total entities iterated. */
+        public record Window<R>(List<R> matched, int iterated) {}
+
+        /**
+         * Iterate at most {@code budget} entities (and stop once
+         * {@code maxMatched} items matched), mapping each through
+         * {@code mapper}; present results are collected. Wraps to a fresh
+         * iterator at most once per window, still inside the budget.
+         */
+        public <R> Window<R> scanWindow(Supplier<Iterator<T>> freshIterator,
+                                        int budget, int maxMatched,
+                                        Function<T, Optional<R>> mapper) {
+            List<R> matched = new ArrayList<>();
+            if (freshIterator == null || mapper == null || budget <= 0 || maxMatched <= 0) {
+                return new Window<>(matched, 0);
+            }
+            int iterated = 0;
+            boolean wrapped = false;
+            try {
+                if (iterator == null) iterator = freshIterator.get();
+                while (iterated < budget && matched.size() < maxMatched) {
+                    if (iterator == null || !iterator.hasNext()) {
+                        if (wrapped) { iterator = null; break; }
+                        wrapped = true;
+                        iterator = freshIterator.get();
+                        if (iterator == null || !iterator.hasNext()) {
+                            iterator = null;
+                            break;
+                        }
+                        continue;
+                    }
+                    T item = iterator.next();
+                    iterated++;
+                    if (item != null) mapper.apply(item).ifPresent(matched::add);
+                }
+            } catch (RuntimeException e) {
+                iterator = null; // stale iterator: next pass starts fresh
+            }
+            return new Window<>(matched, iterated);
+        }
+
+        /** Forget the cursor (level unload / error recovery). */
+        public void reset() {
+            iterator = null;
+        }
     }
 
     public static List<Group> plan(List<Orb> orbs, double radius, int capValue, int maxGroups) {

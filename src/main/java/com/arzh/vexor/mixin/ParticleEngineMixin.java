@@ -14,12 +14,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Skip spawning empty (null) particles: a provable no-op. */
 @Mixin(ParticleEngine.class)
 public abstract class ParticleEngineMixin {
+    private static boolean vexor$observed;
     private static long vexor$windowStart;
     private static int vexor$countInWindow;
     @Inject(method = "add(Lnet/minecraft/client/particle/Particle;)V",
             at = @At("HEAD"), cancellable = true)
     private void vexor$skipEmptyParticle(Particle particle, CallbackInfo ci) {
-        MixinDiagnosticsLog.mark("ParticleEngineMixin");
+        // Diagnostics fast path: after the first call this is one plain
+        // boolean read — no synchronized set, hash or log on the hot path.
+        if (!vexor$observed) {
+            vexor$observed = true;
+            MixinDiagnosticsLog.mark("ParticleEngineMixin");
+        }
         if (particle == null) {
             if (VexorConfig.moduleAllowed("small-skips") && VexorConfig.skipEmptyParticles) ci.cancel();
             return;

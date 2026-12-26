@@ -71,4 +71,13 @@ public final class OcclusionBudget {
     public int capPerWindow() {
         return capPerWindow;
     }
+
+    /** Monotonic window counter; lets callers align companion budgets. */
+    public long windowIndex() {
+        return windowIndex;
+    }
+
+    public long windowNanos() {
+        return windowNanos;
+    }
 }

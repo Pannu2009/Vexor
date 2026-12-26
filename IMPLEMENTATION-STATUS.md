@@ -132,3 +132,26 @@ XP count preservation, displayTest, occlusion fail-open, cache level-clear, BE/n
   PROVENANCE.md exposure register); nothing copied/extracted.
 - Runtime NOT_RUN, benchmarks NOT_RUN (M1 BLOCKED), no FPS/
   superiority/compatibility claims. M9 forbidden.
+
+## Agent-2 P1 corrections 2026-12-25 (0.4.2-rc3, M8 RC NOT approved)
+- Adaptive gate enforced in engine (safe mode/kill/compat blocks
+  stage/confirm/undo, analyse read-only labelled); Balanced applies the
+  analysis recommendation; staged diff exact + 120s expiry + cancel on
+  re-analyse/screen close; undo restricted to applied fields, manual
+  changes never clobbered.
+- Config persist honest: verified save only, failures live-only +
+  queued retry, debouncer keeps failed fields dirty.
+- XP scan true bound: cursor, at most 8192 entities iterated/pass total
+  incl. wrap; dimensions desynced; spawn revalidation.
+- Mixin diagnostics cost-once (plain-boolean fast path); culling gates
+  before exemption/registry work.
+- Occlusion budget relabelled per-8ms-window (48 checks) + 8192 voxel
+  probes/window hard cap + 128-block range cap, fail-open.
+- CI tarball by exact commit SHA; verify-jar.txt stamps commit + run
+  id/attempt; artifact named by SHA.
+- Provenance per-subsystem register; T3 exposure graded per feature;
+  Section 7.4 eligibility NOT established, ruling pending lead+owner
+  (R2-09 open); clean-room claim softened accordingly.
+- Parity 0/18 accepted, row 14 PARTIAL. Runtime NOT_RUN, benchmarks
+  NOT_RUN (M1 BLOCKED), no FPS/superiority/compatibility claims.
+  M9 forbidden.

@@ -30,4 +30,4 @@ Phase 0 corrections done 2026-12-25 (12 lanes): clean-room operational, parity t
 
 
 ## Superseded note (2026-12-25)
-Phase-0 text above is historical. Current state: 0.4.1-rc2, see root IMPLEMENTATION-STATUS.md and docs/PARITY-MATRIX-M4.md. Runtime NOT_RUN, parity 0/18, M8 not approved, M9 forbidden.
+Phase-0 text above is historical. Current state: 0.4.2-rc3, see root IMPLEMENTATION-STATUS.md and docs/PARITY-MATRIX-M4.md. Runtime NOT_RUN, parity 0/18, M8 not approved, M9 forbidden.

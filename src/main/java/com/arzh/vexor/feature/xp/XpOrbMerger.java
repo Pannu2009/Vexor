@@ -4,8 +4,10 @@ import com.arzh.vexor.config.VexorConfig;
 import com.arzh.vexor.diagnostics.MixinDiagnosticsLog;
 import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.WeakHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
@@ -23,8 +25,10 @@ import org.slf4j.Logger;
  * merged orb is an ordinary orb carrying the summed value.
  *
  * <p>Safety, in order: invalid orbs (value/count &lt;= 0, overflowing
- * total) are never touched; the entity scan is bounded per pass with a
- * rotating offset so orbs past the cap are reached on later passes; every
+ * total) are never touched; the entity scan iterates at most
+ * {@link #MAX_ENTITIES_ITERATED_PER_PASS} entities per pass in total
+ * (cursor-based, wrap included — there is no uncounted skip loop), and
+ * dimensions are desynced so they do not all scan on the same tick; every
  * group member is revalidated (alive, same level, value/count unchanged,
  * total still exact) immediately before merging; the destination must not
  * be inside a full collision block and must have clear line-of-sight to
@@ -35,15 +39,16 @@ import org.slf4j.Logger;
 public final class XpOrbMerger {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final int INTERVAL_TICKS = 20;
-    /** Max entities examined per pass (not just orbs found). */
-    private static final int MAX_ENTITIES_EXAMINED = 8192;
+    /** Max entities iterated per pass in total, wrap included. */
+    static final int MAX_ENTITIES_ITERATED_PER_PASS = 8192;
     private static final int MAX_ORBS_SCANNED = 512;
     private static final int MAX_GROUPS_PER_RUN = 64;
     private static final int MIN_ORB_AGE_TICKS = 10;
     private static boolean errorLogged;
     private static boolean accessorObserved;
-    /** Rotating scan offset per level; weak keys so unloaded levels go away. */
-    private static final Map<ServerLevel, Integer> scanOffsets = new WeakHashMap<>();
+    /** Scan cursor per level; weak keys so unloaded levels go away. */
+    private static final Map<ServerLevel, XpMergeLogic.ScanCursor<net.minecraft.world.entity.Entity>>
+            scanCursors = Collections.synchronizedMap(new WeakHashMap<>());
 
     private XpOrbMerger() {}
 
@@ -54,7 +59,11 @@ public final class XpOrbMerger {
         try {
             if (!VexorConfig.moduleAllowed("xp-orb-merge") || !VexorConfig.mergeXpOrbs) return;
             if (!(event.getLevel() instanceof ServerLevel level)) return;
-            if (level.getGameTime() % INTERVAL_TICKS != 0) return;
+            // Desync dimensions: each dimension scans on its own tick
+            // offset within the interval, never all on the same tick.
+            int phase = Math.floorMod(
+                    level.dimension().location().toString().hashCode(), INTERVAL_TICKS);
+            if (Math.floorMod(level.getGameTime() + phase, INTERVAL_TICKS) != 0) return;
 
             int cap = Math.min(VexorConfig.xpMaxValue, 32767);
             List<OrbSnapshot> snapshots = scan(level, cap);
@@ -80,53 +89,39 @@ public final class XpOrbMerger {
     }
 
     /**
-     * Bounded rotating scan: examine at most {@link #MAX_ENTITIES_EXAMINED}
-     * entities, starting after the previous pass's offset and wrapping
-     * once to cover the skipped head, so a huge entity list cannot make
-     * one pass unbounded and orbs beyond the cap are not starved forever.
+     * True-bounded rotating scan: iterate at most
+     * {@link #MAX_ENTITIES_ITERATED_PER_PASS} entities in total this pass
+     * (wrap to the head included, no uncounted skipping), starting from
+     * the level's cursor so orbs past the budget are reached on later
+     * passes instead of starving.
      */
     private static List<OrbSnapshot> scan(ServerLevel level, int cap) {
-        int offset = scanOffsets.getOrDefault(level, 0);
-        List<OrbSnapshot> found = new ArrayList<>();
-        int[] examined = {0};
-        boolean[] reachedEnd = {false};
-        collect(level, cap, offset, MAX_ENTITIES_EXAMINED, found, examined, reachedEnd);
-        boolean fullScan = reachedEnd[0] && offset == 0;
-        if (reachedEnd[0] && offset > 0 && examined[0] < MAX_ENTITIES_EXAMINED
-                && found.size() < MAX_ORBS_SCANNED) {
-            // Wrap: examine only the skipped head (first `offset` entities).
-            int wrapLimit = Math.min(MAX_ENTITIES_EXAMINED, examined[0] + offset);
-            boolean[] wrapEnd = {false};
-            collect(level, cap, 0, wrapLimit, found, examined, wrapEnd);
-            fullScan = examined[0] >= wrapLimit || wrapEnd[0];
+        XpMergeLogic.ScanCursor<net.minecraft.world.entity.Entity> cursor;
+        synchronized (scanCursors) {
+            cursor = scanCursors.computeIfAbsent(level, k -> new XpMergeLogic.ScanCursor<>());
         }
-        scanOffsets.put(level, XpMergeLogic.nextScanOffset(offset, examined[0], fullScan));
-        return found;
+        var window = cursor.scanWindow(
+                () -> level.getAllEntities().iterator(),
+                MAX_ENTITIES_ITERATED_PER_PASS, MAX_ORBS_SCANNED,
+                e -> snapshotIfOrb(e, cap));
+        return window.matched();
     }
 
-    private static void collect(ServerLevel level, int cap, int skip, int examineLimit,
-                                List<OrbSnapshot> found, int[] examined,
-                                boolean[] reachedEnd) {
-        int skipped = 0;
-        for (net.minecraft.world.entity.Entity e : level.getAllEntities()) {
-            if (skipped < skip) { skipped++; continue; }
-            if (examined[0] >= examineLimit || found.size() >= MAX_ORBS_SCANNED) {
-                reachedEnd[0] = false;
-                return;
+    private static Optional<OrbSnapshot> snapshotIfOrb(
+            net.minecraft.world.entity.Entity e, int cap) {
+        if (e instanceof ExperienceOrb orb && !orb.isRemoved() && orb.isAlive()
+                && orb.tickCount > MIN_ORB_AGE_TICKS) {
+            int count = ((com.arzh.vexor.mixin.ExperienceOrbAccessor) orb).vexor$getCount();
+            if (!accessorObserved) {
+                accessorObserved = true;
+                MixinDiagnosticsLog.mark("ExperienceOrbAccessor");
             }
-            examined[0]++;
-            if (e instanceof ExperienceOrb orb && !orb.isRemoved() && orb.isAlive()
-                    && orb.tickCount > MIN_ORB_AGE_TICKS) {
-                int count = ((com.arzh.vexor.mixin.ExperienceOrbAccessor) orb).vexor$getCount();
-                if (!accessorObserved) {
-                    accessorObserved = true;
-                    MixinDiagnosticsLog.mark("ExperienceOrbAccessor");
-                }
-                int total = XpMergeLogic.totalValue(orb.getValue(), count, cap);
-                if (total > 0) found.add(new OrbSnapshot(orb, orb.getValue(), count, total));
+            int total = XpMergeLogic.totalValue(orb.getValue(), count, cap);
+            if (total > 0) {
+                return Optional.of(new OrbSnapshot(orb, orb.getValue(), count, total));
             }
         }
-        reachedEnd[0] = true;
+        return Optional.empty();
     }
 
     private static void mergeGroup(ServerLevel level, List<OrbSnapshot> snapshots,
@@ -160,10 +155,26 @@ public final class XpOrbMerger {
         ExperienceOrb merged = new ExperienceOrb(level, g.x(), g.y(), g.z(), g.totalValue());
         merged.setDeltaMovement(Vec3.ZERO);
         if (!level.addFreshEntity(merged)) return; // keep originals
-        // The merged orb must carry exactly totalValue (value * count);
-        // anything else would invent or destroy XP, so undo the spawn.
+        // Revalidate after spawn: a join-event handler may have discarded
+        // the merged orb, or a member may have been picked up / changed
+        // during spawn. The merged orb must also carry exactly totalValue
+        // (value * count); anything else would invent or destroy XP, so
+        // undo the spawn and keep the originals.
         int mergedCount = ((com.arzh.vexor.mixin.ExperienceOrbAccessor) merged).vexor$getCount();
-        if (XpMergeLogic.totalValue(merged.getValue(), mergedCount, cap) != g.totalValue()) {
+        boolean membersIntact = true;
+        for (int idx : g.memberIndexes()) {
+            OrbSnapshot s = snapshots.get(idx);
+            ExperienceOrb orb = s.orb();
+            int count = ((com.arzh.vexor.mixin.ExperienceOrbAccessor) orb).vexor$getCount();
+            if (orb.isRemoved() || !orb.isAlive() || orb.level() != level
+                    || orb.getValue() != s.value() || count != s.count()) {
+                membersIntact = false;
+                break;
+            }
+        }
+        if (!membersIntact || merged.isRemoved() || !merged.isAlive()
+                || XpMergeLogic.totalValue(merged.getValue(), mergedCount, cap)
+                        != g.totalValue()) {
             merged.discard();
             return;
         }

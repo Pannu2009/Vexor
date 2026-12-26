@@ -2,7 +2,7 @@ plugins {
     id 'java-library'
     id 'net.neoforged.moddev' version '2.0.148'
 }
-version = '0.4.1-rc2'
+version = '0.4.2-rc3'
 group = 'com.arzh.vexor'
 base { archivesName = 'vexor' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
@@ -68,11 +68,38 @@ tasks.register('verifyJar') {
          'diagnostics/MixinDiagnostics'].each {
             assert names.contains('com/arzh/vexor/' + it + '.class') : "class missing ${it}" }
         assert !names.any { it.startsWith('net/caffeinemc/') } : 'no Sodium classes'
+        // Mixin config in the jar must list exactly the expected mixins.
+        def mixinEntry = zip.getEntry('vexor.mixins.json')
+        assert mixinEntry != null : 'vexor.mixins.json missing'
+        def mixinJson = new groovy.json.JsonSlurper().parseText(
+            zip.getInputStream(mixinEntry).text)
+        def declaredMixins = ((mixinJson.mixins ?: []) + (mixinJson.client ?: [])) as Set
+        def expectedMixins = ['ExperienceOrbAccessor', 'EntityRenderDispatcherMixin',
+            'BlockEntityRenderDispatcherMixin', 'ParticleEngineMixin',
+            'AbstractClientPlayerMixin', 'TutorialMixin', 'ToastComponentMixin',
+            'LevelRendererMixin'] as Set
+        assert declaredMixins == expectedMixins :
+            "vexor.mixins.json ${declaredMixins} != expected ${expectedMixins}"
+        // VexorMod.VERSION constant in the jar must match project version.
+        def modClass = zip.getInputStream(
+            zip.getEntry('com/arzh/vexor/VexorMod.class')).bytes
+        assert new String(modClass, 'ISO-8859-1').contains(project.version.toString()) :
+            'VexorMod.VERSION does not match project version'
+        zip.close()
         def sha = java.security.MessageDigest.getInstance('SHA-256')
             .digest(jarFile.bytes).encodeHex().toString()
-        println "verifyJar OK ${jarFile.name} ${jarFile.length()} bytes sha256=${sha}"
+        // Commit binding: CI passes the exact commit it fetched by SHA;
+        // stamp it (plus run id/attempt) into verify-jar.txt so the jar
+        // SHA can be tied to that commit from the artifact itself.
+        def commit = System.getenv('VEXOR_COMMIT') ?: 'unknown-local'
+        def runId = System.getenv('VEXOR_CI_RUN_ID') ?: 'unknown-local'
+        def runAttempt = System.getenv('VEXOR_CI_RUN_ATTEMPT') ?: 'unknown-local'
+        if (commit != 'unknown-local') {
+            assert commit ==~ /[0-9a-f]{40}/ : "VEXOR_COMMIT not a full SHA: ${commit}"
+        }
+        println "verifyJar OK ${jarFile.name} ${jarFile.length()} bytes sha256=${sha} commit=${commit} run=${runId}"
         new File(layout.buildDirectory.get().asFile, 'verify-jar.txt').text =
-            "file=${jarFile.name}\nbytes=${jarFile.length()}\nsha256=${sha}\nentries=${names.size()}\nversion=${project.version}\n"
+            "file=${jarFile.name}\nbytes=${jarFile.length()}\nsha256=${sha}\nentries=${names.size()}\nversion=${project.version}\ncommit=${commit}\nci_run_id=${runId}\nci_run_attempt=${runAttempt}\n"
     }
 }
 tasks.named('processResources') { from('LICENSE') { into '' } }

@@ -1,4 +1,4 @@
-# VEXOR Defect Register (audit corrections, 0.4.1-rc2)
+# VEXOR Defect Register (audit corrections 0.4.1-rc2; Agent-2 P1 pass 0.4.2-rc3)
 
 Severity: P1 blocks RC acceptance, P2 correctness/UX, P3 minor.
 "Fixed" = code changed + unit test where pure logic; runtime NOT_RUN for
@@ -22,5 +22,23 @@ all until owner boots the exact CI jar.
 | D-14 | P1 | Sign-text culling + debug-renderer skip missing | No safe API found yet | Still open, recorded NOT_DONE (rows 5/15) | — |
 | D-15 | P1 | Runtime/benchmark/compat evidence absent; M1 baselines BLOCKED | No owner boot/benchmark yet | Still open; NOT_RUN labels kept; M8 not approved, M9 forbidden | — |
 
-Open: D-01 (renderer), D-14, D-15. Everything else fixed in code,
-runtime NOT_RUN.
+## Agent-2 independent review P1 pass (0.4.2-rc3)
+
+Source: Agent-2 review of frozen rc2 snapshot. "Fixed" = code changed +
+unit test where pure logic; runtime NOT_RUN for all.
+
+| ID | Sev | Defect | Fix | Tests |
+|---|---|---|---|---|
+| R2-01 (P1-1) | P1 | Adaptive engine ignored safe mode/kill/compat gates; disabled module mutated+persisted config via tab and command | Gate enforced in AdaptiveEngine itself: analyse read-only+labelled, stage/confirm/undo refuse; diagnostics shows adaptive gate | P1Fix wiringChecks; owner-boot safe-mode check |
+| R2-02 (P1-2) | P1 | Balanced staged literal Balanced values; recommendation display-only | Balanced resolves to analysis recommendation; diff names effective values ("Balanced (adaptive: Fastest values)") | P1Fix balancedResolvesToRecommendation |
+| R2-03 (P1-3) | P1 | Confirm recomputed diff vs current config, overwriting manual changes; staged preset never expired; undo clobbered post-apply manual changes | Staged diff bound to before-snapshot+target+fields+time; confirm applies exactly that diff, refuses on expiry (120s) or changed settings; re-analyse/screen-close cancels; undo restricted to applied fields, skips manually-changed fields | P1Fix stagedExpiryAndUndoPlan |
+| R2-04 (P1-4) | P1 | persistField swallowed write failures and UI claimed "saved"; debouncer dropped failed fields | persistField true only if spec loaded + set ok + read-back matches; failures queued in pendingPersistFields + retried (screen tick, diagnostics); debouncer due/remove/markFailed keeps failed fields dirty; all status text conditional on verified save | P1Fix debouncerRetryAfterFailure + wiringChecks |
+| R2-05 (P1-5) | P1 | XP scan bound counted examined only; skip+wrap iteration O(level size); all dimensions scanned same tick | Cursor scan: at most 8192 entities iterated per pass in total incl. wrap, no skip loop; per-dimension tick phase desync; merged-orb/member revalidation after spawn | P1Fix xpScanCursorTrueBoundAndRotation |
+| R2-06 (P1-6) | P1 | Mixin diagnostics synchronized hash-set on every hot-path call forever, incl. safe mode; culling gate after exemption/registry work | Per-handler plain-boolean fast path (no sync/hash/log after first call); ClientCulling gates before exemption/camera/registry; whitelist lookup skipped when empty | P1Fix wiringChecks (per-mixin fast path) |
+| R2-07 (P1-7) | P1 | "48 per frame" occlusion budget was per 8ms window; voxel probes unbounded (~47k/window worst); occlusion at any range | Relabelled per-8ms-window everywhere; hard voxel-probe budget 8192/window fail-open; occlusion range capped 128 blocks; cache negative-age guard fixed | P1Fix occlusionVoxelBudgetFailsOpen + window index |
+| R2-08 (P1-8) | P1 | CI fetched tarball by ref name; verify-jar.txt had no commit/run binding | Tarball fetched by exact github.sha; VEXOR_COMMIT/run id/attempt stamped into verify-jar.txt (SHA format asserted); artifact named by SHA; verifyJar also binds mixins.json list + VexorMod.VERSION | P1Fix wiringChecks; CI artifact inspection |
+| R2-09 (P1-9) | P1 | Provenance register M0-only; T3 filename-inventory exposure ungraded; no Section 7.4 option per feature | Per-subsystem register completed; exposure graded T3 per feature; eligibility honestly recorded as NOT established, no 7.4 option fabricated; clean-room claim softened in README/PROVENANCE/mods.toml. **Process item remains OPEN** until lead+owner record a 7.4 ruling per feature | P1Fix wiringChecks (T3/7.4 present); doc review |
+
+Open: D-01 (renderer), D-14, D-15, R2-09 (eligibility ruling pending
+lead+owner; register/claim fixes done). Everything else fixed in code,
+runtime NOT_RUN. M8 not approved, M9 forbidden.

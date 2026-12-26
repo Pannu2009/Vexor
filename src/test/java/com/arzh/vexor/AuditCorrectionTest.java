@@ -44,11 +44,14 @@ class AuditCorrectionTest {
         assertEquals(Set.of(1, 2), Set.copyOf(groups.get(0).memberIndexes()));
     }
 
-    @Test void xpScanOffsetRotatesAndResets() {
-        assertEquals(8192, XpMergeLogic.nextScanOffset(0, 8192, false));
-        assertEquals(16384, XpMergeLogic.nextScanOffset(8192, 8192, false));
-        assertEquals(0, XpMergeLogic.nextScanOffset(8192, 100, true));
-        assertEquals(0, XpMergeLogic.nextScanOffset(8192, 0, false));
+    @Test void xpScanCursorBoundIsTotalIteration() {
+        // Superseded offset scan (P1-5): bound is total next() calls.
+        var cursor = new XpMergeLogic.ScanCursor<Integer>();
+        java.util.List<Integer> all = new java.util.ArrayList<>();
+        for (int i = 0; i < 20000; i++) all.add(i);
+        var w = cursor.scanWindow(all::iterator, 8192, 512,
+                i -> java.util.Optional.empty());
+        assertEquals(8192, w.iterated());
     }
 
     @Test void occlusionBudgetRotatingPriorityPreventsStarvation() {
@@ -124,7 +127,7 @@ class AuditCorrectionTest {
             assertFalse(incompatible.contains(overlap), overlap);
         }
         assertFalse(Pattern.compile("(?m)^\\s*provides\\s*=").matcher(toml).find());
-        assertTrue(toml.contains("version=\"0.4.1-rc2\""));
+        assertTrue(toml.contains("version=\"0.4.2-rc3\""));
         // Overlap gating map.
         assertEquals(Set.of("entity-occlusion", "distance-culling", "extra-culling",
                         "xp-orb-merge", "small-skips"),

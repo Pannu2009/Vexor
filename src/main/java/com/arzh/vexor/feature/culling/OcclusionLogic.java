@@ -119,6 +119,25 @@ public final class OcclusionLogic {
         return true;
     }
 
+    /**
+     * Flat-buffer form with a hard voxel-probe budget: every
+     * {@code probe} call (camera voxel included) spends one unit of
+     * {@code voxelBudget[0]}; when it runs out the check fails open
+     * (render) instead of probing further. This bounds total block
+     * probes per window, not just the number of checks admitted.
+     */
+    public static boolean allSamplesBlockedFlatBudgeted(
+            BlockProbe probe, double camX, double camY, double camZ,
+            double[] flatSamples, int sampleCount, int[] voxelBudget) {
+        if (voxelBudget == null || voxelBudget.length == 0) return false;
+        BlockProbe budgeted = (x, y, z) -> {
+            if (voxelBudget[0] <= 0) return BlockKind.UNKNOWN; // fail open
+            voxelBudget[0]--;
+            return probe == null ? BlockKind.UNKNOWN : probe.probe(x, y, z);
+        };
+        return allSamplesBlockedFlat(budgeted, camX, camY, camZ, flatSamples, sampleCount);
+    }
+
     /** Seven sample points: centre, four inset mid-height corners, low/high centre. */
     public static double[][] samplesFor(double minX, double minY, double minZ,
                                         double maxX, double maxY, double maxZ) {

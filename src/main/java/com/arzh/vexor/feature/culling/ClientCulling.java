@@ -34,11 +34,24 @@ import org.slf4j.Logger;
 public final class ClientCulling {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final double OCCLUSION_MIN_DISTANCE_SQ = 64.0; // within 8 blocks: always draw
-    private static final int MAX_OCCLUSION_CHECKS_PER_FRAME = 48;
+    /** Occlusion never probes beyond this range, even with distance culling off. */
+    private static final double OCCLUSION_MAX_DISTANCE_SQ = 128.0 * 128.0;
+    /**
+     * Occlusion check budget is per 8 ms WINDOW, not per frame: a 16.7 ms
+     * frame can span two or three windows and admit that many windows'
+     * worth of checks. Named and documented as such; the voxel-probe
+     * budget below bounds total block probes per window as well.
+     */
+    static final int MAX_OCCLUSION_CHECKS_PER_8MS_WINDOW = 48;
+    static final long OCCLUSION_WINDOW_NANOS = 8_000_000L;
+    /** Hard cap on block probes (all rays, all checks) per 8 ms window. */
+    static final int MAX_OCCLUSION_VOXEL_PROBES_PER_8MS_WINDOW = 8192;
     private static final long RECHECK_TICKS = 4;
     /** Rotating-priority probe budget: no entity starves forever. */
     private static final OcclusionBudget BUDGET =
-            new OcclusionBudget(MAX_OCCLUSION_CHECKS_PER_FRAME, 8_000_000L);
+            new OcclusionBudget(MAX_OCCLUSION_CHECKS_PER_8MS_WINDOW, OCCLUSION_WINDOW_NANOS);
+    private static final int[] voxelBudget = {MAX_OCCLUSION_VOXEL_PROBES_PER_8MS_WINDOW};
+    private static long voxelBudgetWindow = -1L;
     /** Reusable sample buffer + probe: no per-check allocation. */
     private static final double[] SAMPLE_BUFFER =
             new double[OcclusionLogic.SAMPLE_COUNT * 3];
@@ -68,7 +81,19 @@ public final class ClientCulling {
 
     public static boolean shouldHideEntity(Entity entity) {
         try {
-            if (entity == null || isExempt(entity)) return false;
+            if (entity == null) return false;
+            // Gate first: when every culling feature is config-off, gated
+            // or safe-mode disabled, pay nothing — no exemption chain, no
+            // Minecraft/camera fetch, no registry lookup, no maths.
+            boolean distanceOn = VexorConfig.moduleAllowed("distance-culling")
+                    && VexorConfig.entityDrawDistance > 0;
+            boolean backsOn = VexorConfig.moduleAllowed("extra-culling")
+                    && VexorConfig.hideBacks
+                    && (entity instanceof Painting || entity instanceof ItemFrame);
+            boolean occlusionOn = VexorConfig.moduleAllowed("entity-occlusion")
+                    && VexorConfig.hideBehindWalls;
+            if (!distanceOn && !backsOn && !occlusionOn) return false;
+            if (isExempt(entity)) return false;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return false;
             if (lastLevelRef == null || lastLevelRef.get() != mc.level) { lastLevelRef = new java.lang.ref.WeakReference<>(mc.level); occlusionCache.clear(); entityDistanceState.clear(); blockEntityDistanceState.clear(); }
@@ -76,10 +101,12 @@ public final class ClientCulling {
             double dx = entity.getX() - cam.x, dy = entity.getY() - cam.y, dz = entity.getZ() - cam.z;
             double distSq = dx * dx + dy * dy + dz * dz;
 
-            // Distance culling (render only).
-            if (VexorConfig.moduleAllowed("distance-culling")
-                    && VexorConfig.entityDrawDistance > 0
-                    && !whitelisted(BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()))) {
+            // Distance culling (render only). The registry reverse lookup
+            // only happens when the whitelist is non-empty.
+            if (distanceOn
+                    && (VexorConfig.distanceWhitelistIds.isEmpty()
+                            || !whitelisted(BuiltInRegistries.ENTITY_TYPE
+                                    .getKey(entity.getType())))) {
                 boolean was = entityDistanceState.getOrDefault(entity.getId(), false);
                 boolean now = DistanceLogic.hidden(was, distSq, VexorConfig.entityDrawDistance);
                 if (now != was) {
@@ -90,8 +117,7 @@ public final class ClientCulling {
             }
 
             // Painting / item-frame back culling.
-            if (VexorConfig.moduleAllowed("extra-culling") && VexorConfig.hideBacks
-                    && (entity instanceof Painting || entity instanceof ItemFrame)) {
+            if (backsOn) {
                 net.minecraft.core.Direction facing = ((HangingEntity) entity).getDirection();
                 if (DistanceLogic.facingAway(cam.x, cam.y, cam.z,
                         entity.getX(), entity.getY(), entity.getZ(),
@@ -100,9 +126,9 @@ public final class ClientCulling {
                 }
             }
 
-            // Occlusion culling.
-            if (VexorConfig.moduleAllowed("entity-occlusion") && VexorConfig.hideBehindWalls
-                    && distSq > OCCLUSION_MIN_DISTANCE_SQ) {
+            // Occlusion culling, bounded range regardless of distance settings.
+            if (occlusionOn && distSq > OCCLUSION_MIN_DISTANCE_SQ
+                    && distSq <= OCCLUSION_MAX_DISTANCE_SQ) {
                 return occluded(mc.level, entity, cam);
             }
             return false;
@@ -117,7 +143,7 @@ public final class ClientCulling {
             if (be == null || !VexorConfig.moduleAllowed("distance-culling")
                     || VexorConfig.blockEntityDrawDistance <= 0) return false;
             net.minecraft.resources.ResourceLocation beId = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType());
-            if (whitelisted(beId)) return false;
+            if (!VexorConfig.distanceWhitelistIds.isEmpty() && whitelisted(beId)) return false;
             if (beId != null && isExemptBlockEntity(beId.getPath())) return false;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return false;
@@ -189,19 +215,25 @@ public final class ClientCulling {
             boolean moved = distSq(entity.getX(), entity.getY(), entity.getZ(),
                     cached.entX(), cached.entY(), cached.entZ()) > 1.0
                     || distSq(cam.x, cam.y, cam.z, cached.camX(), cached.camY(), cached.camZ()) > 4.0;
+            // Game time went backwards (/time set): never serve stale-hidden.
+            if (age < 0) { occlusionCache.remove(entity.getId()); return false; }
             // Staggered recheck: each entity rechecks on its own tick offset.
             if (!moved && age < RECHECK_TICKS + (entity.getId() & 3)) return cached.hidden();
-            if (age < 0) { occlusionCache.remove(entity.getId()); return false; }
         }
         if (!BUDGET.tryAcquire(entity.getId(), System.nanoTime())) {
             return false; // no budget: fail open, never stale-hidden
         }
+        if (BUDGET.windowIndex() != voxelBudgetWindow) {
+            voxelBudgetWindow = BUDGET.windowIndex();
+            voxelBudget[0] = MAX_OCCLUSION_VOXEL_PROBES_PER_8MS_WINDOW;
+        }
+        if (voxelBudget[0] <= 0) return false; // probe budget spent: fail open
         AABB box = entity.getBoundingBox();
         int sampleCount = OcclusionLogic.fillSamples(SAMPLE_BUFFER,
                 box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
         probeLevel = level;
-        boolean hidden = OcclusionLogic.allSamplesBlockedFlat(PROBE, cam.x, cam.y, cam.z,
-                SAMPLE_BUFFER, sampleCount);
+        boolean hidden = OcclusionLogic.allSamplesBlockedFlatBudgeted(
+                PROBE, cam.x, cam.y, cam.z, SAMPLE_BUFFER, sampleCount, voxelBudget);
         if (occlusionCache.size() > 8192) occlusionCache.clear();
         occlusionCache.put(entity.getId(), new Cached(hidden, tick, cam.x, cam.y, cam.z,
                 entity.getX(), entity.getY(), entity.getZ()));

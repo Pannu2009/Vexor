@@ -4,9 +4,7 @@ import com.arzh.vexor.VexorMod;
 import com.arzh.vexor.config.VexorConfig;
 import com.arzh.vexor.diagnostics.MixinDiagnostics;
 import com.arzh.vexor.feature.adaptive.AdaptiveEngine;
-import com.arzh.vexor.feature.adaptive.AdaptiveLogic;
 import com.arzh.vexor.feature.adaptive.PresetLogic;
-import java.util.List;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
@@ -23,8 +21,14 @@ public final class VexorClientCommands {
     public static void register(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("vexor")
                 .then(Commands.literal("diagnostics").executes(ctx -> {
+                    VexorConfig.retryPendingPersists();
                     send(ctx, "VEXOR " + VexorMod.VERSION
-                            + " compat-gated modules: " + VexorConfig.compatGatedModules());
+                            + " compat-gated modules: " + VexorConfig.compatGatedModules()
+                            + " adaptive: " + (AdaptiveEngine.adaptiveAllowed()
+                                    ? "allowed"
+                                    : "DISABLED (" + VexorConfig.moduleGateReason("adaptive") + ")")
+                            + " pending config saves: "
+                            + VexorConfig.pendingPersistFields());
                     send(ctx, MixinDiagnostics.summaryLine()
                             + " (not-yet-observed = handler has not run yet, "
                             + "not proven broken)");
@@ -57,15 +61,11 @@ public final class VexorClientCommands {
         if (AdaptiveEngine.lastAnalysis() == null) {
             AdaptiveEngine.analyse().summaryLines().forEach(line -> send(ctx, line));
         }
-        List<AdaptiveLogic.Change> diff = AdaptiveEngine.stage(preset);
-        if (diff.isEmpty()) {
-            send(ctx, preset.displayName()
-                    + " already matches your current VEXOR settings; nothing to apply.");
-        } else {
-            send(ctx, preset.displayName() + " would change:");
-            diff.forEach(c -> send(ctx, "  " + c.line()));
-            send(ctx, "Run /vexor adaptive confirm to apply, or pick another preset. "
-                    + "Nothing has changed yet.");
+        // Engine enforces gate, Balanced -> recommendation, exact diff, expiry.
+        AdaptiveEngine.StageOutcome outcome = AdaptiveEngine.stage(preset);
+        outcome.lines().forEach(line -> send(ctx, line));
+        if (outcome.staged() && !outcome.diff().isEmpty()) {
+            send(ctx, "Run /vexor adaptive confirm to apply exactly this diff.");
         }
         return 1;
     }

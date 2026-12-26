@@ -2,21 +2,20 @@
 
 **Unleash the Performance.**
 
-VEXOR is a clean-room performance mod for Minecraft 1.21.1 on NeoForge (Java 21),
+VEXOR is an independent performance mod for Minecraft 1.21.1 on NeoForge (Java 21),
 built low-end-hardware first. Correctness and stability come before any
 performance claim, and no claim is published without a measured, repeatable
 benchmark behind it.
 
 Repository: https://github.com/Pannu2009/Vexor
 
-## Current status: 0.4.1-rc2 audit-correction build, M8 RC NOT approved, runtime NOT_RUN
+## Current status: 0.4.2-rc3 Agent-2 P1 correction build, M8 RC NOT approved, runtime NOT_RUN
 
-M0 is foundation only. It proves the project can build, boot, and be removed
-cleanly. **M0 contains no optimization features** — no renderer changes, no
-culling, no tick/memory/batching changes, no mixins, no GUI or presets, no
-gameplay or visual change, and no performance effect of any kind. Anyone
-installing an M0 build should expect vanilla behaviour, because that is all
-M0 is allowed to do.
+Historical note: M0 was foundation only (no optimization features). The
+current build is past M0: culling, small skips, particle cap, XP orb
+merging, settings UI and adaptive presets are wired; renderer replacement
+is still missing and most parity rows are NOT_IMPLEMENTED/PARTIAL (0/18
+accepted). See docs/PARITY-MATRIX-M4.md.
 
 Runtime verification is **NOT_RUN** for this build: it has not been
 booted in-game yet. Parity accepted 0/18; renderer replacement missing;
@@ -32,8 +31,11 @@ See `IMPLEMENTATION-STATUS.md` for the honest, dated state of the project.
 
 - **Not Majium.** Majium is a separate, private project. It is not renamed
   into VEXOR, its code is not copied into VEXOR, and nothing from Majium's
-  merged third-party code is used here. VEXOR is written independently,
-  clean-room.
+  merged third-party code is used here. Exposure/eligibility record:
+  the implementer had Majium Build 42 filename-inventory exposure (T3)
+  and Majium history in context; strict clean-room eligibility is pending
+  a recorded Section 7.4 ruling per feature — see PROVENANCE.md. No
+  unqualified clean-room claim is made until then.
 - **Not a fork or repackage** of any existing optimization mod. VEXOR does
   not bundle, shade, or impersonate other mods, and it declares no
   `provides` for mods it does not implement (for example, it does not claim
@@ -59,6 +61,6 @@ remain under their own licences; see `CREDITS.md` and `PROVENANCE.md`.
 
 ## Provenance
 
-How VEXOR is kept clean-room — what may be read, what may never be copied,
-and how sources are recorded — is documented in `PROVENANCE.md`. Credits are
-in `CREDITS.md`.
+What may be read, what may never be copied, exposure grades, eligibility
+state, and how sources are recorded are documented in `PROVENANCE.md`.
+Credits are in `CREDITS.md`.
