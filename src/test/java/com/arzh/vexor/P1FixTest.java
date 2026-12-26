@@ -236,7 +236,7 @@ class P1FixTest {
         String gradle = read("build.gradle");
         assertTrue(gradle.contains("commit="), "P1-8 verify-jar commit stamp");
         assertTrue(gradle.contains("ci_run_id="), "P1-8 verify-jar run stamp");
-        assertTrue(gradle.contains("0.5.0-rc5"), "version rc4");
+        assertTrue(gradle.contains("0.5.1-rc6"), "version rc4");
 
         String provenance = read("PROVENANCE.md");
         assertTrue(provenance.contains("T3"), "P1-9 exposure graded");

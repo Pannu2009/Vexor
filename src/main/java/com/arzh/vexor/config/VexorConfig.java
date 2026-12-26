@@ -82,9 +82,9 @@ public final class VexorConfig {
                 .define("immersive_render_scaling", false);
         client.pop();
         client.push("renderer");
-        RENDERER_SCHEDULER = client.comment("VEXOR renderer: own chunk-section dirty tracking, rebuild scheduling, culling and batching bookkeeping over vanilla meshing (fail-open, never cancels vanilla rebuilds)")
+        RENDERER_SCHEDULER = client.comment("VEXOR rebuild scheduler: holds dirty chunk sections and re-issues them to vanilla in priority order within a per-render-frame budget (vanilla still meshes; disabling flushes every held section back to vanilla). Renderer culling/batching are not implemented.")
                 .define("renderer_scheduler", true);
-        RENDERER_REBUILD_BUDGET = client.comment("Max dirty sections VEXOR schedules per frame (adaptive: fewer when frames are slow)")
+        RENDERER_REBUILD_BUDGET = client.comment("Max held dirty sections re-issued to vanilla per render frame (adaptive: fewer when render frames are slow; client ticks never count)")
                 .defineInRange("renderer_rebuild_budget_per_frame", 16, 1, 256);
         RENDERER_NEIGHBOUR_DIRTY = client.comment("Also mark neighbouring sections dirty when a section changes (safer borders)")
                 .define("renderer_neighbour_dirty", true);

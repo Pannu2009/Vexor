@@ -3,11 +3,11 @@ loaderVersion="[4,)"
 license="All Rights Reserved"
 [[mods]]
 modId="vexor"
-version="0.5.0-rc5"
+version="0.5.1-rc6"
 displayName="VEXOR"
 displayTest="IGNORE_ALL_VERSION"
 authors="Arzh"
-description="VEXOR - Unleash the Performance. Independent optimization mod (own code; see PROVENANCE.md for exposure record). This build: entity/block-entity culling, small skips, particle cap, XP orb merging, adaptive presets (VEXOR settings only). Renderer stage: own chunk-section dirty tracking, rebuild scheduling, culling and batching bookkeeping over vanilla meshing (fail-open); full mesh replacement not yet. Does not provide Sodium or any other mod."
+description="VEXOR - Unleash the Performance. Independent optimization mod (own code; see PROVENANCE.md for exposure record). This build: entity/block-entity culling, small skips, particle cap, XP orb merging, adaptive presets (VEXOR settings only). Renderer stage rc6: dirty-section intercept + priority re-issue to vanilla within a render-frame budget (vanilla still meshes; flush-on-disable, spill-on-overflow); renderer culling/batching disconnected, full mesh replacement not yet. Parity 0/18 accepted, runtime NOT_RUN. Does not provide Sodium or any other mod."
 [[dependencies.vexor]]
 modId="neoforge"
 type="required"

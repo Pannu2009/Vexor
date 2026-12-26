@@ -1,7 +1,22 @@
 # VEXOR — Implementation Status
 
-Updated 2026-12-25. Honest state only: if it is not recorded here as done
+Updated 2026-12-25 (rc6 section below; older milestone sections are dated history). Honest state only: if it is not recorded here as done
 and verified, it is not done.
+
+## Current build: 0.5.1-rc6 (runtime NOT_RUN, parity 0/18 accepted)
+
+- Renderer scheduler does real work: intercepts setSectionDirty, holds
+  sections (coalesce/neighbour/generation, bounded 8192 with
+  spill-to-vanilla on overflow), re-issues nearest/oldest-first within
+  a real render-frame budget; disable/allChanged/unload flush, never
+  lose dirty, vanilla meshes. Tick vs frame timing separated (rc5
+  tick-as-frame bug fixed). Renderer culling/batching DISCONNECTED,
+  labelled as such. ClientCulling strong-static Level leak removed.
+- Compat single decision: CompatLogic HARD == toml incompatibles,
+  FEATURE_OVERLAP soft-gated, test + verifyJar enforced.
+- Eligible sections 12/17/22/23 only; 21 isolated pending 7.4 rulings.
+- Detail: docs/RENDERER-RC6.md. No FPS/superiority claim; not a final
+  release while runtime NOT_RUN and parity 0/18.
 
 ## Team
 
@@ -156,7 +171,7 @@ XP count preservation, displayTest, occlusion fail-open, cache level-clear, BE/n
   NOT_RUN (M1 BLOCKED), no FPS/superiority/compatibility claims.
   M9 forbidden.
 
-## Swarm integration wave 1 (0.4.3-rc4, M8 NOT approved)
+## Swarm integration wave 1 (0.4.3-rc4 historical, M8 NOT approved)
 
 - Provenance gate applied hard: only eligible-declared sections
   12/17/22/23 integrated; 21 sections isolated (provisional /
@@ -170,7 +185,7 @@ XP count preservation, displayTest, occlusion fail-open, cache level-clear, BE/n
   parity 0/18 accepted; runtime NOT_RUN; M1 baselines BLOCKED;
   no FPS/superiority claims; M9 forbidden.
 
-- R3 review fixes in 0.4.3-rc4: XP duplication P0 (cursor wrap)
+- R3 review fixes in 0.4.3-rc4 (historical): XP duplication P0 (cursor wrap)
   fixed + regression tests; config spec.save() disk write; stray
   clean-room wordings removed (eligibility still OPEN); cheap P2s
   (undo retention, dirty-field reload guard, particle label, BE id

@@ -9,7 +9,7 @@ benchmark behind it.
 
 Repository: https://github.com/Pannu2009/Vexor
 
-## Current status: 0.4.3-rc4 swarm integration wave 1 (eligible sections 12/17/22/23 only), M8 RC NOT approved, runtime NOT_RUN
+## Current status: 0.5.1-rc6 renderer scheduler (eligible sections 12/17/22/23 only), M8 RC NOT approved, runtime NOT_RUN, parity 0/18
 
 21 of 25 swarm sections are provenance-isolated pending Section 7.4 rulings; see docs/SWARM-INTEGRATION.md.
 
@@ -20,8 +20,13 @@ is still missing and most parity rows are NOT_IMPLEMENTED/PARTIAL (0/18
 accepted). See docs/PARITY-MATRIX-M4.md.
 
 Runtime verification is **NOT_RUN** for this build: it has not been
-booted in-game yet. Parity accepted 0/18; renderer replacement missing;
-light engine excluded v1. See docs/PARITY-MATRIX-M4.md.
+booted in-game yet. Parity accepted 0/18; renderer replacement missing
+(rc6 = dirty-section intercept + priority re-issue to vanilla within a
+render-frame budget; renderer culling/batching disconnected — see
+docs/RENDERER-RC6.md); light engine excluded v1. Compat policy is a
+single decision in CompatLogic: HARD ids loader-blocked in
+neoforge.mods.toml, FEATURE_OVERLAP ids soft-gated at boot, enforced
+by tests + verifyJar. See docs/PARITY-MATRIX-M4.md.
 A passing CI build alone does not pass M0; the gate also requires the owner
 to boot the exact jar (menu, world, dedicated server, config fallback, and
 removal/re-add round trip) and record the result. Until that happens, treat

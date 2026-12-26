@@ -15,10 +15,16 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
     private static boolean vexor$observed;
-    @Inject(method = "setSectionDirty(III)V", at = @At("HEAD"))
+    // rc6 scheduler: while enabled VEXOR holds the section and cancels
+    // the vanilla call, re-issuing it to vanilla within the render-frame
+    // budget (see VexorRenderer never-lose-dirty contract). Any error
+    // fails open: the vanilla call proceeds untouched.
+    @Inject(method = "setSectionDirty(III)V", at = @At("HEAD"), cancellable = true)
     private void vexor$sectionDirty(int x, int y, int z, CallbackInfo ci) {
-        try { com.arzh.vexor.feature.renderer.VexorRenderer.onSectionDirty(x, y, z); }
-        catch (RuntimeException | LinkageError ignored) { }
+        try {
+            if (com.arzh.vexor.feature.renderer.VexorRenderer.onSectionDirty(
+                    (LevelRenderer) (Object) this, x, y, z)) ci.cancel();
+        } catch (RuntimeException | LinkageError ignored) { }
     }
     @Inject(method = "setBlockDirty(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/state/BlockState;)V", at = @At("HEAD"))
     private void vexor$blockDirty(BlockPos pos, BlockState oldState, BlockState newState, CallbackInfo ci) {
@@ -27,7 +33,7 @@ public abstract class LevelRendererMixin {
     }
     @Inject(method = "allChanged()V", at = @At("HEAD"))
     private void vexor$allChanged(CallbackInfo ci) {
-        try { com.arzh.vexor.feature.renderer.VexorRenderer.onAllChanged(); }
+        try { com.arzh.vexor.feature.renderer.VexorRenderer.onAllChanged((LevelRenderer) (Object) this); }
         catch (RuntimeException | LinkageError ignored) { }
     }
     @Inject(method = "renderSnowAndRain(Lnet/minecraft/client/renderer/LightTexture;FDDD)V",

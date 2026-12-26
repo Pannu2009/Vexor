@@ -15,12 +15,29 @@ public final class VexorClientMod {
         container.registerExtensionPoint(IConfigScreenFactory.class,
                 (modContainer, parent) -> new VexorSettingsScreen(parent));
         NeoForge.EVENT_BUS.addListener(VexorClientCommands::register);
+        // Render-frame timing + budgeted re-issue: real frame intervals
+        // only. The 20Hz client tick below is lifecycle-only and must
+        // never feed the frame budget (rc5 bug: tick interval ~50ms
+        // pinned the budget at its floor).
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderFrameEvent.Pre e) -> {
+            try {
+                var mc = net.minecraft.client.Minecraft.getInstance();
+                if (mc.level != null && mc.player != null) {
+                    var cam = mc.gameRenderer.getMainCamera().getPosition();
+                    com.arzh.vexor.feature.renderer.VexorRenderer.onRenderFrame(cam.x, cam.y, cam.z);
+                }
+            } catch (RuntimeException | LinkageError ignored) { }
+        });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientTickEvent.Post e) -> {
             try {
                 var mc = net.minecraft.client.Minecraft.getInstance();
-                if (mc.player != null) com.arzh.vexor.feature.renderer.VexorRenderer.onFrame(
-                        mc.player.getX(), mc.player.getY(), mc.player.getZ());
-                else com.arzh.vexor.feature.renderer.VexorRenderer.clear();
+                com.arzh.vexor.feature.renderer.VexorRenderer.onClientTick(mc.level != null);
+            } catch (RuntimeException | LinkageError ignored) { }
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.LevelEvent.Unload e) -> {
+            try {
+                if (e.getLevel().isClientSide())
+                    com.arzh.vexor.feature.renderer.VexorRenderer.onLevelUnload();
             } catch (RuntimeException | LinkageError ignored) { }
         });
         bus.addListener((FMLClientSetupEvent e) ->

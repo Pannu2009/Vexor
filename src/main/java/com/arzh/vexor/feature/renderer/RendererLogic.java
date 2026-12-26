@@ -16,22 +16,35 @@ public final class RendererLogic {
  /** Bounded dirty-section store with neighbour propagation + coalescing. */
  public static final class DirtyTracker{
   private final int cap; private final LinkedHashMap<Long,Section> map=new LinkedHashMap<>();
-  private long coalesced,dropped; private int generation;
+  private long coalesced,spilled; private int generation; private long epoch;
   public DirtyTracker(int cap){this.cap=Math.max(16,cap);}
-  public synchronized void mark(int x,int y,int z,long now,boolean neighbours){
-   markOne(x,y,z,now);
-   if(neighbours){markOne(x+1,y,z,now);markOne(x-1,y,z,now);markOne(x,y+1,z,now);markOne(x,y-1,z,now);markOne(x,y,z+1,now);markOne(x,y,z-1,now);}
+  /** Mark dirty (+6 neighbours if asked). Returns sections evicted by the
+   * bound, oldest first: the caller MUST hand those straight to vanilla
+   * (spill), so a dirty section is never silently lost to overflow. */
+  public synchronized List<Section> mark(int x,int y,int z,long now,boolean neighbours){
+   List<Section> spill=new ArrayList<>();
+   markOne(x,y,z,now,spill);
+   if(neighbours){markOne(x+1,y,z,now,spill);markOne(x-1,y,z,now,spill);markOne(x,y+1,z,now,spill);markOne(x,y-1,z,now,spill);markOne(x,y,z+1,now,spill);markOne(x,y,z-1,now,spill);}
+   return spill;
   }
-  private void markOne(int x,int y,int z,long now){
+  private void markOne(int x,int y,int z,long now,List<Section> spill){
    long k=pack(x,y,z); Section old=map.get(k);
+   // Coalesce: keep the earliest dirty-since (anti-starvation age is not
+   // reset by re-dirtying), bump generation so stale drains are visible.
    if(old!=null){coalesced++;map.put(k,new Section(x,y,z,old.dirtySinceMs(),++generation));return;}
-   if(map.size()>=cap){var it=map.keySet().iterator();it.next();it.remove();dropped++;}
+   if(map.size()>=cap){var it=map.values().iterator();spill.add(it.next());it.remove();spilled++;}
    map.put(k,new Section(x,y,z,now,++generation));
   }
   public synchronized int size(){return map.size();}
   public synchronized long coalesced(){return coalesced;}
-  public synchronized long dropped(){return dropped;}
-  public synchronized void clear(){map.clear();}
+  public synchronized long spilled(){return spilled;}
+  public synchronized long epoch(){return epoch;}
+  /** Remove and return every pending section (flush-to-vanilla path). */
+  public synchronized List<Section> drainAll(){List<Section> out=List.copyOf(map.values());map.clear();return out;}
+  /** Clear only when vanilla itself rebuilds/discards everything
+   * (allChanged / level unload): pending marks are superseded, and the
+   * caller flushes first whenever a renderer is still reachable. */
+  public synchronized void clearSuperseded(){map.clear();epoch++;}
   /** Drain up to budget, nearest first, but anything waiting >2s goes first (no starvation). */
   public synchronized List<Section> drain(int budget,double camSecX,double camSecY,double camSecZ,long now){
    if(budget<=0||map.isEmpty())return List.of();
@@ -55,7 +68,16 @@ public final class RendererLogic {
   if(lastFrameMs>20)return Math.min(4,max); if(lastFrameMs>12)return Math.min(8,max);
   return max;
  }
- /** Frustum planes (a,b,c,d) x6; section AABB test, fail-open on bad input. */
+ /** Render-frame interval EMA. Samples <=0 or >250ms (menu pause, world
+   * load, tab-out) are ignored so a pause cannot poison the budget.
+   * Client-tick intervals must never be fed here: ticks are 50ms by
+   * design and would pin the budget at its floor. */
+ public static double frameEma(double prevEmaMs,double sampleMs){
+  if(!(sampleMs>0)||sampleMs>250||Double.isNaN(sampleMs))return prevEmaMs;
+  if(!(prevEmaMs>0)||Double.isNaN(prevEmaMs))return sampleMs;
+  return prevEmaMs+0.2*(sampleMs-prevEmaMs);
+ }
+ /** DISCONNECTED logic (no render hook calls this). Frustum planes (a,b,c,d) x6; section AABB test, fail-open on bad input. */
  public static boolean sectionVisible(double[] planes,int sx,int sy,int sz){
   if(planes==null||planes.length<24)return true;
   double minX=sx*16.0,minY=sy*16.0,minZ=sz*16.0,maxX=minX+16,maxY=minY+16,maxZ=minZ+16;

@@ -1,3 +1,5 @@
+> SUPERSEDED by docs/RENDERER-RC6.md (0.5.1-rc6). rc5 drain discarded its list (observation only) and its frame hook ran on the client tick; both fixed in rc6.
+
 # VEXOR renderer rc5 (runtime NOT_RUN)
 Own implementation, no Majium/Sodium code copied. Stage: VEXOR-owned chunk-section
 dirty tracking (setSectionDirty/setBlockDirty/allChanged hooks), neighbour propagation,

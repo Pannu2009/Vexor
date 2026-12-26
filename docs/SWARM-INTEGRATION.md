@@ -1,4 +1,4 @@
-# VEXOR swarm integration — wave 1 (0.4.3-rc4)
+# VEXOR swarm integration — wave 1 (0.4.3-rc4, historical; current 0.5.1-rc6)
 
 Runtime: **NOT_RUN**. Parity accepted: **0/18**. M8: not approved. M9: not
 authorized. No FPS/superiority claim. No clean-room claim.

@@ -62,17 +62,9 @@ public final class ClientCulling {
     private static final double[] SAMPLE_BUFFER =
             new double[OcclusionLogic.SAMPLE_COUNT * 3];
     private static final BlockPos.MutableBlockPos PROBE_POS = new BlockPos.MutableBlockPos();
-    private static Level probeLevel;
-    private static final OcclusionLogic.BlockProbe PROBE = (x, y, z) -> {
-        PROBE_POS.set(x, y, z);
-        if (!probeLevel.hasChunkAt(PROBE_POS)) return OcclusionLogic.BlockKind.UNKNOWN;
-        BlockState state = probeLevel.getBlockState(PROBE_POS);
-        boolean opaqueFullCube = state.isSolidRender(probeLevel, PROBE_POS)
-                && state.isCollisionShapeFullBlock(probeLevel, PROBE_POS)
-                && state.getLightBlock(probeLevel, PROBE_POS) >= 15;
-        return opaqueFullCube ? OcclusionLogic.BlockKind.OPAQUE_FULL_CUBE
-                : OcclusionLogic.BlockKind.OPEN;
-    };
+    // No static Level reference: the probe is built per occluded() call
+    // and captures the level locally, so a discarded world/dimension is
+    // never retained by a strong static field (rc5 leak).
 
     private record Cached(boolean hidden, long tick, double camX, double camY, double camZ,
                           double entX, double entY, double entZ) {}
@@ -268,9 +260,18 @@ public final class ClientCulling {
         AABB box = entity.getBoundingBox();
         int sampleCount = OcclusionLogic.fillSamples(SAMPLE_BUFFER,
                 box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
-        probeLevel = level;
+        OcclusionLogic.BlockProbe probe = (x, y, z) -> {
+            PROBE_POS.set(x, y, z);
+            if (!level.hasChunkAt(PROBE_POS)) return OcclusionLogic.BlockKind.UNKNOWN;
+            BlockState state = level.getBlockState(PROBE_POS);
+            boolean opaqueFullCube = state.isSolidRender(level, PROBE_POS)
+                    && state.isCollisionShapeFullBlock(level, PROBE_POS)
+                    && state.getLightBlock(level, PROBE_POS) >= 15;
+            return opaqueFullCube ? OcclusionLogic.BlockKind.OPAQUE_FULL_CUBE
+                    : OcclusionLogic.BlockKind.OPEN;
+        };
         boolean hidden = OcclusionLogic.allSamplesBlockedFlatBudgeted(
-                PROBE, cam.x, cam.y, cam.z, SAMPLE_BUFFER, sampleCount, voxelBudget);
+                probe, cam.x, cam.y, cam.z, SAMPLE_BUFFER, sampleCount, voxelBudget);
         if (occlusionCache.size() > 8192) occlusionCache.clear();
         occlusionCache.put(entity.getId(), new Cached(hidden, tick, cam.x, cam.y, cam.z,
                 entity.getX(), entity.getY(), entity.getZ()));

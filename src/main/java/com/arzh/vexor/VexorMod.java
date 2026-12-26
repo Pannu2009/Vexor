@@ -26,7 +26,7 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import org.slf4j.Logger;
 
 /**
- * VEXOR 0.5.0-rc5 (swarm integration wave 1: eligible sections
+ * VEXOR 0.5.1-rc6 (swarm integration wave 1: eligible sections
  * 12/17/22/23 only). M0 foundation plus the first feature set: entity occlusion
  * and distance culling, painting/item-frame back culling, small no-op skips,
  * popup/rain visual toggles, and server-side XP orb merging. Client features
@@ -36,7 +36,7 @@ import org.slf4j.Logger;
 @Mod(VexorMod.ID)
 public final class VexorMod {
     public static final String ID = "vexor";
-    public static final String VERSION = "0.5.0-rc5";
+    public static final String VERSION = "0.5.1-rc6";
     private static final Logger LOGGER = LogUtils.getLogger();
 
     private final ModuleRegistry registry = new ModuleRegistry();

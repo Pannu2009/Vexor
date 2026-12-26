@@ -43,7 +43,7 @@ Open: D-01 (renderer), D-14, D-15, R2-09 (eligibility ruling pending
 lead+owner; register/claim fixes done). Everything else fixed in code,
 runtime NOT_RUN. M8 not approved, M9 forbidden.
 
-## Swarm integration wave 1 (0.4.3-rc4)
+## Swarm integration wave 1 (0.4.3-rc4, historical; current 0.5.1-rc6)
 
 | ID | Sev | Defect | State |
 |---|---|---|---|

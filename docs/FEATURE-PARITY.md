@@ -28,12 +28,15 @@ Parity check is black-box observable behaviour vs Majium Build 42; missing featu
 
 Tiers: see PARITY-TIERS.md (Initial 6/Deferred 6/Experimental 5/Excluded v1 1). Row13 split 13a scheduling not parity / 13b replacement unresolved.
 
-## Status 0.4.3-rc4 (swarm wave 1)
+## Status 0.5.1-rc6
 
 Accepted: **0/18**. Rows 6 (batching) and 7 (worldgen): dormant
-logic integrated, no producer/draw hook = **NOT_IMPLEMENTED**.
-Row 9 (immersive): Phase A render-only opt-in integrated, tick
-scaling absent = **PARTIAL, not accepted**. Row 1 renderer
-**MISSING** (scheduler section 01 provenance-isolated). Row 13
-light replacement **EXCLUDED v1**. All other rows unchanged from
-rc3; disconnected logic never counts as implemented.
+logic integrated, no producer/draw hook = **NOT_IMPLEMENTED**
+(batching explicitly DISCONNECTED in rc6). Row 9 (immersive):
+Phase A render-only opt-in integrated, tick scaling absent =
+**PARTIAL, not accepted**. Row 1 renderer replacement **MISSING**;
+rc6 adds a dirty-section intercept + priority re-issue scheduler over
+vanilla meshing (docs/RENDERER-RC6.md), which is not a renderer
+replacement and accepts no parity row. Row 13 light replacement
+**EXCLUDED v1**. Disconnected logic never counts as implemented.
+Runtime NOT_RUN.
