@@ -1,21 +1,181 @@
-MIT License
+# VEXOR — LICENSE
 
-Copyright (c) 2026 Pannu2009
+Copyright (c) 2026 Ajay Pannu / Arzh
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+All Rights Reserved.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+## 1. Ownership
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+VEXOR, including its source code, documentation, assets, and other
+materials in this repository (collectively, the "Software"), is owned
+by Ajay Pannu / Arzh (the "Owner"), except for third-party materials
+identified in Section 5 and contributor materials identified in
+Section 6.
+
+All rights not expressly granted in this license are reserved by the
+Owner and, where applicable, by the respective third-party or
+contributor owners.
+
+## 2. Public repository — viewing only
+
+This repository is made publicly visible for viewing purposes only.
+
+No license or other right is granted, expressly or by implication,
+estoppel, or otherwise, to any person or entity to use, copy,
+reproduce, modify, adapt, translate, distribute, publish, sublicense,
+sell, rent, lease, lend, display publicly, perform publicly, create
+derivative works from, or otherwise exploit the Software, in whole or
+in part, for any purpose, commercial or non-commercial, without the
+prior written permission of the Owner.
+
+Viewing the Software in this public repository, and any temporary
+copies necessarily made by a web browser or hosting platform solely
+to display it for viewing, do not grant any right to reuse the
+Software.
+
+Downloading, cloning, forking, mirroring, or retaining a copy of the
+Software is not permitted except where such a copy is strictly
+necessary for private viewing as described above, or where the Owner
+has given prior written permission, or where a platform feature
+expressly required for viewing cannot reasonably be disabled — in
+which case no further use, copying, modification, or distribution is
+permitted.
+
+## 3. No reuse, copying, distribution, or modification
+
+Without limiting Section 2, you may not:
+
+- copy or reuse any part of the Software in another project, product,
+  repository, or work;
+- modify, adapt, or create derivative works based on the Software;
+- distribute, redistribute, publish, or share the Software or any
+  derivative work, whether modified or unmodified, in source or
+  compiled form;
+- sublicense, sell, or otherwise transfer any rights in the Software;
+- remove, alter, or obscure any copyright, license, or attribution
+  notices in the Software; or
+- use the name "VEXOR", the Owner's name, or the alias "Arzh" to
+  endorse or promote any product or work derived from or associated
+  with the Software without prior written permission.
+
+Any use beyond viewing requires a separate written license or written
+permission from the Owner. Silence, public visibility, or the absence
+of technical access controls does not constitute permission.
+
+## 4. No upstream ownership claim
+
+Nothing in this license claims ownership of, or grants rights in, any
+upstream project, library, tool, platform, game, engine, or other
+third-party work merely because VEXOR interoperates with, references,
+is inspired by, or is used alongside it.
+
+VEXOR is an independent work. No affiliation with, sponsorship by, or
+endorsement by any upstream owner is claimed or implied, unless
+expressly stated in writing by that upstream owner.
+
+Rights in upstream materials remain with their respective owners and
+are governed by their own licenses and terms.
+
+## 5. Third-party notices
+
+The Software may contain, reference, depend on, or be distributed
+alongside third-party software, libraries, assets, fonts, data, or
+other materials ("Third-Party Materials").
+
+Third-Party Materials are owned by their respective owners and are
+licensed under their own terms, which are identified in their
+respective license files, notices, headers, documentation, or
+accompanying attribution files where present.
+
+Nothing in this license grants rights in Third-Party Materials beyond
+what their own licenses grant, and nothing in this license restricts
+rights expressly granted to you under a Third-Party Material's own
+license as to that material alone. Where there is a conflict between
+this license and a third-party license as to that Third-Party
+Material, the third-party license controls for that material only.
+
+You must comply with all applicable third-party licenses and preserve
+all required third-party copyright and license notices.
+
+If you believe a third-party notice is missing or incorrect, please
+notify the Owner so it can be reviewed and corrected.
+
+## 6. Contributors
+
+Unless a separate written agreement signed or expressly accepted by a
+contributor and the Owner states otherwise:
+
+- each contributor retains ownership of their own original
+  contributions;
+- no assignment of copyright or other intellectual property rights is
+  implied by submitting, proposing, or discussing a contribution, by
+  opening an issue or pull request, or by the Owner reviewing, merging,
+  or incorporating a contribution;
+- a contributor who submits a contribution for inclusion in VEXOR
+  grants the Owner a non-exclusive, worldwide, royalty-free right to
+  use, reproduce, modify, and distribute that contribution as part of
+  VEXOR, to the extent necessary to include it in the Software under
+  this license; and
+- contributors do not acquire ownership of VEXOR as a whole, or of
+  other contributors' contributions, by contributing.
+
+Contributors must only submit material they have the right to submit,
+and must identify any third-party material included in a contribution
+together with its license.
+
+The Owner may decline, remove, or replace any contribution at any
+time.
+
+## 7. No warranty
+
+THE SOFTWARE IS PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTY
+OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE,
+TITLE, AND NON-INFRINGEMENT.
+
+IN NO EVENT SHALL THE OWNER OR ANY CONTRIBUTOR BE LIABLE FOR ANY
+CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE, VIEWING, OR OTHER DEALINGS IN THE SOFTWARE,
+INCLUDING ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL,
+OR PUNITIVE DAMAGES, LOSS OF DATA, LOSS OF PROFITS, OR BUSINESS
+INTERRUPTION, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
+
+You assume all risk arising from viewing or any permitted use of the
+Software.
+
+## 8. Termination
+
+Any permission granted under this license, including permission to
+view the Software in this repository, terminates automatically if you
+breach this license. Upon termination, you must cease all use of the
+Software and delete or destroy all copies in your possession or
+control, except copies retained solely as required by law.
+
+Sections 1, 4, 5, 6, 7, and 9 survive termination.
+
+## 9. General
+
+This license does not grant any patent, trademark, or other
+intellectual property rights except as expressly stated.
+
+If any provision of this license is held unenforceable, that provision
+will be limited or eliminated to the minimum extent necessary, and the
+remaining provisions will remain in full force and effect.
+
+The Owner may update this license for future versions or future
+distributions of the Software. An updated license does not grant
+rights in earlier versions beyond what the license accompanying those
+versions granted.
+
+## 10. Not legal advice
+
+This document is a plain-language statement of the Owner's intended
+licensing terms. It is not legal advice and does not create an
+attorney-client relationship. Laws vary by jurisdiction. If you need
+legal advice about your rights or obligations, consult a qualified
+lawyer in your jurisdiction.
+
+---
+
+For permission requests, contact the Owner: Ajay Pannu / Arzh.

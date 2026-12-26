@@ -1,0 +1,71 @@
+# Provenance and clean-room rules
+
+This file records where VEXOR's code comes from and the rules that keep it
+that way. It is part of the project's first-commit foundation and is updated
+in the same commit as any change it describes.
+
+## Origin
+
+VEXOR is an independent, clean-room implementation written for this
+repository. Its architecture is designed from first principles, from the
+public Minecraft/NeoForge APIs, and from measured behaviour of the game —
+not by porting, translating, or re-creating another mod's implementation.
+
+## Majium separation
+
+- Majium is a **separate, private** project. It stays private.
+- Majium is **not renamed** into VEXOR and VEXOR is not a continuation,
+  rebrand, or public release of Majium.
+- **No Majium code, assets, or merged third-party code is copied into
+  VEXOR**, in whole or in part, with or without renaming. Renaming or
+  rewriting to disguise origin does not change ownership or licensing, and
+  is prohibited here.
+- Feature ideas may be discussed at the level of "what a performance mod
+  should do"; implementations are designed and written independently for
+  VEXOR and recorded below when they land.
+
+## Clean-room rules
+
+1. **No copying.** Do not copy source code, assets, or text from any other
+   mod or project into VEXOR, whatever its licence, unless the inclusion is
+   deliberate, licence-compatible, approved by the owner, and recorded in
+   `CREDITS.md` and this file in the same commit. Default answer: write it
+   ourselves.
+2. **No impersonation.** VEXOR declares no `provides` for other mods, uses
+   no other project's package names, and ships no nested jars or shaded
+   upstream code.
+3. **Public APIs only.** Implementation is based on Minecraft/NeoForge
+   public APIs and observed game behaviour. Reading another project's
+   source to replicate its design or code is out of bounds; if exposure
+   happens, it is logged in the exposure registry and the affected work is
+   redesigned or reassigned.
+4. **Record as you go.** Every subsystem, dependency, and asset that lands
+   gets an entry below: what it is, who wrote it, what it was based on, and
+   its licence. "Unknown origin" is not an acceptable entry.
+5. **Honest claims.** Performance statements require benchmark records.
+   Unmeasured improvements are described as intentions, never results.
+
+## Team and authorship
+
+- **Ajay Pannu** — owner and in-game tester; copyright holder.
+- **ChatGPT** — project lead and architecture reviewer.
+- **Muse** — implementer.
+
+Work is attributed to the team member who produced it in commit history and,
+for subsystems, in the register below.
+
+## Register
+
+| Item | Origin | Based on | Licence |
+|---|---|---|---|
+| M0 clean-boot skeleton (mod entry, config/flag/profiler/watchdog shells, diagnostics) | Written for VEXOR by the implementer, reviewed by the lead | NeoForge public API; M0 plan in project docs | All Rights Reserved |
+| README / CREDITS / PROVENANCE / IMPLEMENTATION-STATUS | Written for VEXOR | Project decisions recorded by the owner | All Rights Reserved |
+| Runtime dependencies | Minecraft, NeoForge (not redistributed) | — | Their own licences |
+| Third-party code/assets | None as of M0 | — | — |
+
+## Licence
+
+VEXOR is **All Rights Reserved**: Copyright (c) 2026 Ajay Pannu. No rights
+to use, copy, modify, or distribute are granted without prior written
+permission. This provenance record does not grant any licence; it documents
+origin and process.
