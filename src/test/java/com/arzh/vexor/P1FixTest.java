@@ -104,7 +104,7 @@ class P1FixTest {
         assertEquals(List.of(), d.dueFields(99999, 400));
     }
 
-    // P1-5: XP scan iterates at most budget entities total, incl. wrap,
+    // P1-5/R3-01: XP scan iterates at most budget entities total, no wrap,
     // and the cursor reaches the tail on later passes.
     @Test void xpScanCursorTrueBoundAndRotation() {
         List<Integer> all = new ArrayList<>();
@@ -120,8 +120,9 @@ class P1FixTest {
         }
         assertEquals(99_999, maxSeen.get()); // tail reached, no starvation
 
-        // Wrap inside one window still respects the total budget:
-        // 20000 entities, cursor near end, budget 8192.
+        // R3-01: NO wrap inside one window (wrap re-matched orbs and
+        // duplicated XP). Cursor near end: window ends at exhaustion,
+        // iterated == remaining tail only, next pass starts fresh.
         List<Integer> twentyK = all.subList(0, 20_000);
         var c2 = new XpMergeLogic.ScanCursor<Integer>();
         c2.scanWindow(twentyK::iterator, 19_512, 512, i -> Optional.empty());
@@ -130,8 +131,11 @@ class P1FixTest {
             iteratedCount.incrementAndGet();
             return Optional.empty();
         });
-        assertEquals(8192, w2.iterated());
-        assertEquals(8192, iteratedCount.get());
+        assertEquals(488, w2.iterated());
+        assertEquals(488, iteratedCount.get());
+        var w2b = c2.scanWindow(twentyK::iterator, 8192, 512,
+                i -> Optional.empty());
+        assertEquals(8192, w2b.iterated()); // fresh pass from head
 
         // Empty iterable: no infinite wrap.
         var c3 = new XpMergeLogic.ScanCursor<Integer>();
