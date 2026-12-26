@@ -33,7 +33,7 @@ import org.slf4j.Logger;
 @Mod(VexorMod.ID)
 public final class VexorMod {
     public static final String ID = "vexor";
-    public static final String VERSION = "0.2.1-m4";
+    public static final String VERSION = "0.4.0-rc1";
     private static final Logger LOGGER = LogUtils.getLogger();
 
     private final ModuleRegistry registry = new ModuleRegistry();

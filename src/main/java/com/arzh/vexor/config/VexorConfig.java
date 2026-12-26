@@ -142,6 +142,25 @@ public final class VexorConfig {
         xpMaxValue = read(XP_MAX_VALUE::get, xpMaxValue);
     }
 
+    /** Persist snapshot back to TOML specs; unloaded specs are skipped. */
+    public static void persist() {
+        write(() -> VERBOSE_LOGGING.set(verboseLogging));
+        write(() -> HIDE_BEHIND_WALLS.set(hideBehindWalls));
+        write(() -> ENTITY_DRAW_DISTANCE.set(entityDrawDistance));
+        write(() -> BLOCK_ENTITY_DRAW_DISTANCE.set(blockEntityDrawDistance));
+        write(() -> DISTANCE_WHITELIST.set(String.join(",", distanceWhitelist)));
+        write(() -> HIDE_BACKS.set(hideBacks));
+        write(() -> SKIP_EMPTY_PARTICLES.set(skipEmptyParticles));
+        write(() -> SKIP_TUTORIAL.set(skipTutorial));
+        write(() -> SKIP_FOV_EFFECT_WHEN_OFF.set(skipFovEffectWhenOff));
+        write(() -> HIDE_POPUPS.set(hidePopups));
+        write(() -> SHOW_RAIN_AND_SNOW.set(showRainAndSnow));
+        write(() -> PARTICLE_CAP_PER_50MS.set(particleCapPer50ms));
+        write(() -> MERGE_XP_ORBS.set(mergeXpOrbs));
+        write(() -> XP_MERGE_RADIUS.set(xpMergeRadius));
+        write(() -> XP_MAX_VALUE.set(xpMaxValue));
+    }
+    private static void write(Runnable r){ try{r.run();}catch(RuntimeException|LinkageError ignored){} }
     private static <T> T read(Supplier<T> getter, T fallback) {
         try {
             T v = getter.get();

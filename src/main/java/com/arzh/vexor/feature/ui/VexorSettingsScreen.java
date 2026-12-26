@@ -69,7 +69,7 @@ public final class VexorSettingsScreen extends Screen {
     private Values values;
     private Tab selectedTab = Tab.CULLING;
     private String query = "";
-    private String status = "Changes apply live, this session only.";
+    private String status = "Changes apply live and are saved.";
     private boolean firstInit = true;
     private boolean building;
 
@@ -160,6 +160,7 @@ public final class VexorSettingsScreen extends Screen {
 
     private void applyChange(String id, String statusText) {
         writeField(id);
+        VexorConfig.persist();
         status = statusText;
     }
 
