@@ -65,3 +65,10 @@ gates pass.
 Finish the M0 skeleton, get a clean CI jar, and have Ajay run the runtime
 boot checklist on that exact jar. Only after M0 sign-off does optimization
 work begin.
+
+## M0 delivery 2026-12-25
+- Commits: dcc7e38 docs/licence, b4b1dae skeleton, 58117c3 CI+wrapper, d4bfb54 CI tarball fetch (SHA-256 repo breaks actions/checkout).
+- CI run 51883636606 success: gradle clean build verifyJar, unit tests passed in build.
+- Jar vexor-0.0.1-m0.jar 22392 bytes sha256 13eb01f0a23882db81acba32210d6839caef82e7b249f5d0a682f8454427fd89, 31 entries, one [[mods]] vexor, no nested jars, no provides.
+- Runtime NOT_RUN: menu/world/save/reload/removal/dedicated-server await Ajay boot of exact SHA. M0 not passed until then.
+- No public release build published; CI artifact only.
