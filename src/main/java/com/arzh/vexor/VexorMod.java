@@ -33,7 +33,7 @@ import org.slf4j.Logger;
 @Mod(VexorMod.ID)
 public final class VexorMod {
     public static final String ID = "vexor";
-    public static final String VERSION = "0.1.1";
+    public static final String VERSION = "0.2.1-m4";
     private static final Logger LOGGER = LogUtils.getLogger();
 
     private final ModuleRegistry registry = new ModuleRegistry();
@@ -59,6 +59,7 @@ public final class VexorMod {
         register("distance-culling", ModuleRegistry.Side.CLIENT, false, () -> {});
         register("extra-culling", ModuleRegistry.Side.CLIENT, false, () -> {});
         register("small-skips", ModuleRegistry.Side.CLIENT, false, () -> {});
+        register("particle-cap", ModuleRegistry.Side.CLIENT, false, () -> {});
         register("popups-weather", ModuleRegistry.Side.CLIENT, false, () -> {});
         register("xp-orb-merge", ModuleRegistry.Side.BOTH, false,
                 () -> NeoForge.EVENT_BUS.addListener(
