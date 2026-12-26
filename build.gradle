@@ -2,7 +2,7 @@ plugins {
     id 'java-library'
     id 'net.neoforged.moddev' version '2.0.148'
 }
-version = '0.1.1'
+version = '0.2.0-m4'
 group = 'com.arzh.vexor'
 base { archivesName = 'vexor' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
@@ -34,7 +34,7 @@ tasks.register('verifyJar') {
         assert toml.count('[[mods]]') == 1 : 'exactly one [[mods]] required'
         assert toml.contains('modId="vexor"')
         assert !toml.toLowerCase().contains('provides') : 'no provides claims'
-        assert toml.contains('version="0.1.1"') : 'version must match metadata'
+        assert toml.contains('version="0.2.0-m4"') : 'version must match metadata'
         assert names.contains('vexor.mixins.json') : 'mixin config missing'
         assert names.contains('LICENSE') : 'LICENSE missing from jar'
         ['EntityRenderDispatcherMixin','BlockEntityRenderDispatcherMixin','ParticleEngineMixin','AbstractClientPlayerMixin','TutorialMixin','ToastComponentMixin','LevelRendererMixin','ExperienceOrbAccessor'].each {

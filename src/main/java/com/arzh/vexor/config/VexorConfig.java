@@ -25,6 +25,7 @@ public final class VexorConfig {
     private static final ModConfigSpec.BooleanValue SKIP_FOV_EFFECT_WHEN_OFF;
     private static final ModConfigSpec.BooleanValue HIDE_POPUPS;
     private static final ModConfigSpec.BooleanValue SHOW_RAIN_AND_SNOW;
+    private static final ModConfigSpec.IntValue PARTICLE_CAP_PER_50MS;
     private static final ModConfigSpec.BooleanValue MERGE_XP_ORBS;
     private static final ModConfigSpec.DoubleValue XP_MERGE_RADIUS;
     private static final ModConfigSpec.IntValue XP_MAX_VALUE;
@@ -64,6 +65,8 @@ public final class VexorConfig {
                 .define("hide_popups", false);
         SHOW_RAIN_AND_SNOW = client.comment("Show rain and snow (visual only; weather still happens)")
                 .define("show_rain_and_snow", true);
+        PARTICLE_CAP_PER_50MS = client.comment("Max new particles per 50ms (0 = no limit). Visual only.")
+                .defineInRange("particle_cap_per_50ms", 0, 0, 100000);
         client.pop();
         CLIENT_SPEC = client.build();
 
@@ -91,6 +94,7 @@ public final class VexorConfig {
     public static volatile boolean skipTutorial;
     public static volatile boolean skipFovEffectWhenOff = true;
     public static volatile boolean hidePopups;
+    public static volatile int particleCapPer50ms;
     public static volatile boolean showRainAndSnow = true;
     public static volatile boolean mergeXpOrbs = true;
     public static volatile double xpMergeRadius = 2.0;
@@ -132,6 +136,7 @@ public final class VexorConfig {
         skipFovEffectWhenOff = read(SKIP_FOV_EFFECT_WHEN_OFF::get, skipFovEffectWhenOff);
         hidePopups = read(HIDE_POPUPS::get, hidePopups);
         showRainAndSnow = read(SHOW_RAIN_AND_SNOW::get, showRainAndSnow);
+        particleCapPer50ms = read(PARTICLE_CAP_PER_50MS::get, particleCapPer50ms);
         mergeXpOrbs = read(MERGE_XP_ORBS::get, mergeXpOrbs);
         xpMergeRadius = read(XP_MERGE_RADIUS::get, xpMergeRadius);
         xpMaxValue = read(XP_MAX_VALUE::get, xpMaxValue);

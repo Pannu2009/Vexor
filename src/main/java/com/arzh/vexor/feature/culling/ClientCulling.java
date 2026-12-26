@@ -46,7 +46,7 @@ public final class ClientCulling {
     private static long frameWindowStartNanos;
     private static int checksThisFrame;
     private static boolean errorLogged;
-    private static Level lastLevel;
+    private static java.lang.ref.WeakReference<Level> lastLevelRef;
 
     private ClientCulling() {}
 
@@ -55,7 +55,7 @@ public final class ClientCulling {
             if (entity == null || isExempt(entity)) return false;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return false;
-            if (lastLevel != mc.level) { lastLevel = mc.level; occlusionCache.clear(); entityDistanceState.clear(); blockEntityDistanceState.clear(); }
+            if (lastLevelRef == null || lastLevelRef.get() != mc.level) { lastLevelRef = new java.lang.ref.WeakReference<>(mc.level); occlusionCache.clear(); entityDistanceState.clear(); blockEntityDistanceState.clear(); }
             Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
             double dx = entity.getX() - cam.x, dy = entity.getY() - cam.y, dz = entity.getZ() - cam.z;
             double distSq = dx * dx + dy * dy + dz * dz;
@@ -106,6 +106,7 @@ public final class ClientCulling {
                     || beId.getPath().equals("end_portal") || beId.getPath().equals("conduit"))) return false;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return false;
+            if (lastLevelRef == null || lastLevelRef.get() != mc.level) { lastLevelRef = new java.lang.ref.WeakReference<>(mc.level); occlusionCache.clear(); entityDistanceState.clear(); blockEntityDistanceState.clear(); }
             Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
             BlockPos pos = be.getBlockPos();
             double dx = pos.getX() + 0.5 - cam.x, dy = pos.getY() + 0.5 - cam.y, dz = pos.getZ() + 0.5 - cam.z;
