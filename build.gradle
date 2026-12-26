@@ -38,7 +38,7 @@ tasks.register('verifyJar') {
         assert names.contains('vexor.mixins.json') : 'mixin config missing'
         assert names.contains('LICENSE') : 'LICENSE missing from jar'
         ['EntityRenderDispatcherMixin','BlockEntityRenderDispatcherMixin','ParticleEngineMixin','AbstractClientPlayerMixin','TutorialMixin','ToastComponentMixin','LevelRendererMixin','ExperienceOrbAccessor'].each {
-            assert names.contains("com/arzh/vexor/mixin/${it}.class") : "mixin class missing ${it}" }
+            assert names.contains('com/arzh/vexor/mixin/' + it + '.class') : "mixin class missing ${it}" }
         assert !toml.toLowerCase().contains('sodium') && !toml.toLowerCase().contains('indium')
         assert names.contains('com/arzh/vexor/VexorMod.class')
         def sha = java.security.MessageDigest.getInstance('SHA-256')
