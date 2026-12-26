@@ -34,6 +34,10 @@ public final class VexorClientCommands {
                             + "not proven broken)");
                     return 1;
                 }))
+                .then(Commands.literal("renderer").executes(ctx -> {
+                    send(ctx, com.arzh.vexor.feature.renderer.VexorRenderer.summary());
+                    return 1;
+                }))
                 .then(Commands.literal("adaptive")
                         .then(Commands.literal("analyse").executes(ctx -> {
                             AdaptiveEngine.analyse().summaryLines()

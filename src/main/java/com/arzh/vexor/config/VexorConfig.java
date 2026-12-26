@@ -31,6 +31,9 @@ public final class VexorConfig {
     private static final ModConfigSpec.BooleanValue SHOW_RAIN_AND_SNOW;
     private static final ModConfigSpec.IntValue PARTICLE_CAP_PER_50MS;
     private static final ModConfigSpec.BooleanValue IMMERSIVE_RENDER_SCALING;
+    private static final ModConfigSpec.BooleanValue RENDERER_SCHEDULER;
+    private static final ModConfigSpec.IntValue RENDERER_REBUILD_BUDGET;
+    private static final ModConfigSpec.BooleanValue RENDERER_NEIGHBOUR_DIRTY;
     private static final ModConfigSpec.BooleanValue MERGE_XP_ORBS;
     private static final ModConfigSpec.DoubleValue XP_MERGE_RADIUS;
     private static final ModConfigSpec.IntValue XP_MAX_VALUE;
@@ -78,6 +81,14 @@ public final class VexorConfig {
                 .comment("OPT-IN, default off: far passive animals are drawn on fewer frames (render only; they still tick normally). Never set by adaptive presets.")
                 .define("immersive_render_scaling", false);
         client.pop();
+        client.push("renderer");
+        RENDERER_SCHEDULER = client.comment("VEXOR renderer: own chunk-section dirty tracking, rebuild scheduling, culling and batching bookkeeping over vanilla meshing (fail-open, never cancels vanilla rebuilds)")
+                .define("renderer_scheduler", true);
+        RENDERER_REBUILD_BUDGET = client.comment("Max dirty sections VEXOR schedules per frame (adaptive: fewer when frames are slow)")
+                .defineInRange("renderer_rebuild_budget_per_frame", 16, 1, 256);
+        RENDERER_NEIGHBOUR_DIRTY = client.comment("Also mark neighbouring sections dirty when a section changes (safer borders)")
+                .define("renderer_neighbour_dirty", true);
+        client.pop();
         CLIENT_SPEC = client.build();
 
         ModConfigSpec.Builder common = new ModConfigSpec.Builder();
@@ -106,6 +117,9 @@ public final class VexorConfig {
     public static volatile boolean hidePopups;
     public static volatile int particleCapPer50ms;
     public static volatile boolean immersiveRenderScaling;
+    public static volatile boolean rendererScheduler = true;
+    public static volatile int rendererRebuildBudget = 16;
+    public static volatile boolean rendererNeighbourDirty = true;
     public static volatile boolean showRainAndSnow = true;
     public static volatile boolean mergeXpOrbs = true;
     public static volatile double xpMergeRadius = 2.0;
@@ -235,6 +249,9 @@ public final class VexorConfig {
             case "show_rain_and_snow" -> showRainAndSnow;
             case "particle_cap" -> particleCapPer50ms;
             case "immersive_render_scaling" -> immersiveRenderScaling;
+            case "renderer_scheduler" -> rendererScheduler;
+            case "renderer_rebuild_budget" -> rendererRebuildBudget;
+            case "renderer_neighbour_dirty" -> rendererNeighbourDirty;
             case "merge_xp_orbs" -> mergeXpOrbs;
             case "xp_merge_radius" -> xpMergeRadius;
             case "xp_max_value" -> xpMaxValue;
@@ -257,6 +274,9 @@ public final class VexorConfig {
             case "show_rain_and_snow" -> showRainAndSnow = (Boolean) v;
             case "particle_cap" -> particleCapPer50ms = (Integer) v;
             case "immersive_render_scaling" -> immersiveRenderScaling = (Boolean) v;
+            case "renderer_scheduler" -> rendererScheduler = (Boolean) v;
+            case "renderer_rebuild_budget" -> rendererRebuildBudget = (Integer) v;
+            case "renderer_neighbour_dirty" -> rendererNeighbourDirty = (Boolean) v;
             case "merge_xp_orbs" -> mergeXpOrbs = (Boolean) v;
             case "xp_merge_radius" -> xpMergeRadius = (Double) v;
             case "xp_max_value" -> xpMaxValue = (Integer) v;
@@ -298,6 +318,9 @@ public final class VexorConfig {
         showRainAndSnow = read(SHOW_RAIN_AND_SNOW::get, showRainAndSnow);
         particleCapPer50ms = read(PARTICLE_CAP_PER_50MS::get, particleCapPer50ms);
         immersiveRenderScaling = read(IMMERSIVE_RENDER_SCALING::get, immersiveRenderScaling);
+        rendererScheduler = read(RENDERER_SCHEDULER::get, rendererScheduler);
+        rendererRebuildBudget = read(RENDERER_REBUILD_BUDGET::get, rendererRebuildBudget);
+        rendererNeighbourDirty = read(RENDERER_NEIGHBOUR_DIRTY::get, rendererNeighbourDirty);
         mergeXpOrbs = read(MERGE_XP_ORBS::get, mergeXpOrbs);
         xpMergeRadius = read(XP_MERGE_RADIUS::get, xpMergeRadius);
         xpMaxValue = read(XP_MAX_VALUE::get, xpMaxValue);
@@ -344,6 +367,9 @@ public final class VexorConfig {
             case "particle_cap" -> write(CLIENT_SPEC, PARTICLE_CAP_PER_50MS, particleCapPer50ms);
             case "immersive_render_scaling" ->
                     write(CLIENT_SPEC, IMMERSIVE_RENDER_SCALING, immersiveRenderScaling);
+            case "renderer_scheduler" -> write(CLIENT_SPEC, RENDERER_SCHEDULER, rendererScheduler);
+            case "renderer_rebuild_budget" -> write(CLIENT_SPEC, RENDERER_REBUILD_BUDGET, rendererRebuildBudget);
+            case "renderer_neighbour_dirty" -> write(CLIENT_SPEC, RENDERER_NEIGHBOUR_DIRTY, rendererNeighbourDirty);
             case "merge_xp_orbs" -> write(COMMON_SPEC, MERGE_XP_ORBS, mergeXpOrbs);
             case "xp_merge_radius" -> write(COMMON_SPEC, XP_MERGE_RADIUS, xpMergeRadius);
             case "xp_max_value" -> write(COMMON_SPEC, XP_MAX_VALUE, xpMaxValue);

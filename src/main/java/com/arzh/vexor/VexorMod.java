@@ -26,7 +26,7 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import org.slf4j.Logger;
 
 /**
- * VEXOR 0.4.3-rc4 (swarm integration wave 1: eligible sections
+ * VEXOR 0.5.0-rc5 (swarm integration wave 1: eligible sections
  * 12/17/22/23 only). M0 foundation plus the first feature set: entity occlusion
  * and distance culling, painting/item-frame back culling, small no-op skips,
  * popup/rain visual toggles, and server-side XP orb merging. Client features
@@ -36,7 +36,7 @@ import org.slf4j.Logger;
 @Mod(VexorMod.ID)
 public final class VexorMod {
     public static final String ID = "vexor";
-    public static final String VERSION = "0.4.3-rc4";
+    public static final String VERSION = "0.5.0-rc5";
     private static final Logger LOGGER = LogUtils.getLogger();
 
     private final ModuleRegistry registry = new ModuleRegistry();
@@ -71,6 +71,7 @@ public final class VexorMod {
         register("immersive-render", ModuleRegistry.Side.CLIENT, false, () -> {});
         register("worldgen-queue", ModuleRegistry.Side.BOTH, false,
                 com.arzh.vexor.feature.worldgen.WorldgenQueueAdapter::register);
+        register("renderer", ModuleRegistry.Side.CLIENT, false, () -> {});
         register("batching", ModuleRegistry.Side.CLIENT, false,
                 com.arzh.vexor.feature.batching.BatchingAdapter::register);
         register("xp-orb-merge", ModuleRegistry.Side.BOTH, false, () -> {
@@ -105,7 +106,7 @@ public final class VexorMod {
             for (String id : java.util.List.of("entity-occlusion", "distance-culling",
                     "extra-culling", "small-skips", "particle-cap", "popups-weather",
                     "adaptive", "xp-orb-merge", "immersive-render",
-                    "worldgen-queue", "batching")) {
+                    "worldgen-queue", "batching", "renderer")) {
                 disabled.put(id, "safe mode");
             }
         } else {

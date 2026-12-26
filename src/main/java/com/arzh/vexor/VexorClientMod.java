@@ -15,6 +15,14 @@ public final class VexorClientMod {
         container.registerExtensionPoint(IConfigScreenFactory.class,
                 (modContainer, parent) -> new VexorSettingsScreen(parent));
         NeoForge.EVENT_BUS.addListener(VexorClientCommands::register);
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientTickEvent.Post e) -> {
+            try {
+                var mc = net.minecraft.client.Minecraft.getInstance();
+                if (mc.player != null) com.arzh.vexor.feature.renderer.VexorRenderer.onFrame(
+                        mc.player.getX(), mc.player.getY(), mc.player.getZ());
+                else com.arzh.vexor.feature.renderer.VexorRenderer.clear();
+            } catch (RuntimeException | LinkageError ignored) { }
+        });
         bus.addListener((FMLClientSetupEvent e) ->
                 MixinDiagnosticsLog.logSummary("at client setup"));
     }
