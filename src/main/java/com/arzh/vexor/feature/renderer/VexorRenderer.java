@@ -19,6 +19,10 @@ import net.minecraft.client.renderer.LevelRenderer;
  * - overflow evictions spill straight back to vanilla at mark time;
  * - disabling (config/module gate) flushes every pending section;
  * - allChanged flushes first, then vanilla rebuilds everything anyway;
+ * - issue/flush throws are fault-isolated per section; failures are
+ *   stranded and retried, spill returns are never discarded (R6-13);
+ * - hard max hold 1000ms: overdue sections issue regardless of budget,
+ *   budget floor 4, neighbour expansion default OFF (R6-14);
  * - level unload flushes if the renderer is reachable, then clears:
  *   the old level is discarded and the next level allChanged-rebuilds,
  *   so no stale terrain can survive the transition;
@@ -33,10 +37,14 @@ public final class VexorRenderer {
   dirtyEvents=new AtomicLong(),blockDirtyEvents=new AtomicLong(),held=new AtomicLong(),
   issued=new AtomicLong(),spilled=new AtomicLong(),flushed=new AtomicLong(),
   allChanged=new AtomicLong(),unloads=new AtomicLong();
- private static WeakReference<LevelRenderer> rendererRef;
- private static boolean issuing; // re-entrancy guard for our own re-issues
- private static boolean wasEnabled;
- private static long lastFrameNs; private static double frameEmaMs;
+ private static volatile WeakReference<LevelRenderer> rendererRef;
+ private static volatile boolean issuing; // re-entrancy guard for our own re-issues
+ private static volatile boolean wasEnabled;
+ private static volatile long lastFrameNs; private static volatile double frameEmaMs;
+ /** Sections whose issue to vanilla threw, or spill evictions that could
+  * not be issued: retried first next frame/flush, never discarded.
+  * Guarded by STRANDED lock; bounded by tracker cap + one drain. */
+ private static final java.util.ArrayList<RendererLogic.Section> STRANDED=new java.util.ArrayList<>();
  private VexorRenderer(){}
  public static boolean enabled(){return VexorConfig.moduleAllowed("renderer")&&VexorConfig.rendererScheduler;}
 
@@ -49,7 +57,7 @@ public final class VexorRenderer {
   wasEnabled=true;
   List<RendererLogic.Section> spill=DIRTY.mark(x,y,z,System.currentTimeMillis(),VexorConfig.rendererNeighbourDirty);
   held.incrementAndGet();
-  if(!spill.isEmpty()){spilled.addAndGet(spill.size());issue(spill);}
+  if(!spill.isEmpty()){spilled.addAndGet(spill.size());strand(issue(spill));}
   return true;
  }
  /** Observation only: vanilla setBlockDirty expands to setSectionDirty
@@ -84,38 +92,54 @@ public final class VexorRenderer {
   lastFrameNs=now; frames.incrementAndGet();
   if(!enabled()){if(wasEnabled)flushPending();wasEnabled=false;return;}
   wasEnabled=true;
+  retryStranded();
   if(DIRTY.size()==0)return;
   int budget=RendererLogic.frameBudget(frameEmaMs,VexorConfig.rendererRebuildBudget);
   List<RendererLogic.Section> out=DIRTY.drain(budget,camX/16.0,camY/16.0,camZ/16.0,System.currentTimeMillis());
-  if(!out.isEmpty()){issued.addAndGet(out.size());issue(out);}
+  if(!out.isEmpty())strand(issue(out));
  }
- private static void issue(List<RendererLogic.Section> sections){
+ /** Issue to vanilla with per-section fault isolation (R6-13).
+  * Returns failures for stranding/retry; counts only real issues.
+  * No renderer reachable: everything is a failure (caller strands it),
+  * nothing is re-held into the tracker where eviction could lose it. */
+ private static List<RendererLogic.Section> issue(List<RendererLogic.Section> sections){
   LevelRenderer renderer=rendererRef==null?null:rendererRef.get();
-  if(renderer==null){ // no renderer to hand back to: re-hold, never drop
-   for(RendererLogic.Section s:sections)DIRTY.mark(s.x(),s.y(),s.z(),s.dirtySinceMs(),false);
-   return;
-  }
+  if(renderer==null)return sections;
   issuing=true;
-  try{for(RendererLogic.Section s:sections)renderer.setSectionDirty(s.x(),s.y(),s.z());}
-  finally{issuing=false;}
+  try{
+   List<RendererLogic.Section> failures=RendererLogic.issueAll(sections,
+    s->renderer.setSectionDirty(s.x(),s.y(),s.z()));
+   issued.addAndGet(sections.size()-failures.size());
+   return failures;
+  }finally{issuing=false;}
  }
+ private static void strand(List<RendererLogic.Section> failures){
+  if(failures.isEmpty())return;
+  synchronized(STRANDED){STRANDED.addAll(failures);}
+ }
+ private static void retryStranded(){
+  List<RendererLogic.Section> retry;
+  synchronized(STRANDED){if(STRANDED.isEmpty())return;retry=List.copyOf(STRANDED);STRANDED.clear();}
+  strand(issue(retry));
+ }
+ static int strandedCount(){synchronized(STRANDED){return STRANDED.size();}}
  /** Hand every pending section back to vanilla. If no renderer is
   * reachable the sections stay held (not cleared) until one is, except
   * on unload/allChanged where the caller then clears as superseded. */
  public static void flushPending(){
+  retryStranded();
   if(DIRTY.size()==0)return;
-  LevelRenderer renderer=rendererRef==null?null:rendererRef.get();
-  if(renderer==null)return;
+  if(rendererRef==null||rendererRef.get()==null)return; // stay held, not cleared
   List<RendererLogic.Section> all=DIRTY.drainAll();
-  flushed.addAndGet(all.size());
-  issuing=true;
-  try{for(RendererLogic.Section s:all)renderer.setSectionDirty(s.x(),s.y(),s.z());}
-  finally{issuing=false;}
+  List<RendererLogic.Section> failures=issue(all);
+  flushed.addAndGet(all.size()-failures.size());
+  strand(failures); // throw mid-flush loses nothing (R6-13)
  }
  public static String summary(){
   return "renderer enabled="+enabled()+" frames="+frames.get()+" ticks="+ticks.get()
    +" dirtyEvents="+dirtyEvents.get()+" blockDirtyEvents="+blockDirtyEvents.get()
-   +" held="+held.get()+" pending="+DIRTY.size()+" coalesced="+DIRTY.coalesced()
+   +" held="+held.get()+" pending="+DIRTY.size()+" stranded="+strandedCount()
+   +" hookObserved="+(dirtyEvents.get()>0)+" coalesced="+DIRTY.coalesced()
    +" issued="+issued.get()+" spilled="+spilled.get()+" flushed="+flushed.get()
    +" allChanged="+allChanged.get()+" unloads="+unloads.get()+" epoch="+DIRTY.epoch()
    +" frameEmaMs="+String.format(java.util.Locale.ROOT,"%.2f",frameEmaMs)

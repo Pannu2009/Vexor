@@ -10,7 +10,7 @@ name used as code identity. Naming incompatible mods in
    discarded it (observation only). rc6 intercepts vanilla
    `LevelRenderer.setSectionDirty`: while the scheduler is enabled the
    vanilla call is cancelled and the section is held (coalescing keeps
-   the earliest dirty-since, generation bumps on re-dirty, optional
+   the earliest dirty-since, generation bumps on re-dirty, optional (default OFF)
    6-neighbour propagation). Each render frame, up to the adaptive
    budget of held sections — nearest first, anything waiting >2s first
    (anti-starvation) — is re-issued to vanilla `setSectionDirty`.
@@ -20,6 +20,12 @@ name used as code identity. Naming incompatible mods in
    evictions spill straight back to vanilla at mark time instead of
    being dropped. Disabling the scheduler/module flushes every held
    section to vanilla (checked on frame, tick, and next dirty event).
+   Issue/flush are fault-isolated per section: a throw strands the
+   failures for retry next frame/flush, and no `mark()` spill return
+   is ever discarded (R6-13, fault-injection unit test).
+   Hard max hold 1000 ms: overdue sections issue regardless of
+   budget, budget floor is 4, and neighbour expansion defaults OFF
+   (vanilla block-dirty already expands; on = up to 7x held) (R6-14).
    `allChanged` flushes first, then vanilla rebuilds everything.
    Client level unload flushes if the renderer is reachable, then
    clears with an epoch bump: the old level is discarded and the next

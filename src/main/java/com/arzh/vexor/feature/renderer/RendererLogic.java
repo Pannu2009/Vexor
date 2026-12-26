@@ -45,12 +45,20 @@ public final class RendererLogic {
    * (allChanged / level unload): pending marks are superseded, and the
    * caller flushes first whenever a renderer is still reachable. */
   public synchronized void clearSuperseded(){map.clear();epoch++;}
-  /** Drain up to budget, nearest first, but anything waiting >2s goes first (no starvation). */
+  /** Hard maximum hold: anything held this long is issued regardless of
+   * budget, so slow frames can never strand terrain (R6-14). Issuing is
+   * a cheap vanilla dirty-mark; vanilla's own compile budget paces meshing. */
+  public static final long MAX_HOLD_MS=1000;
+  /** Drain up to budget (nearest/oldest first) PLUS every section past
+   * MAX_HOLD_MS, however many that is. Remainder stays held. */
   public synchronized List<Section> drain(int budget,double camSecX,double camSecY,double camSecZ,long now){
-   if(budget<=0||map.isEmpty())return List.of();
+   if(map.isEmpty())return List.of();
    List<Section> all=new ArrayList<>(map.values());
    all.sort(Comparator.comparingDouble(s->score(s,camSecX,camSecY,camSecZ,now)));
-   List<Section> out=all.subList(0,Math.min(budget,all.size()));
+   List<Section> out=new ArrayList<>();
+   for(Section s:all){
+    if(out.size()<Math.max(0,budget)||now-s.dirtySinceMs()>=MAX_HOLD_MS)out.add(s);
+   }
    for(Section s:out)map.remove(pack(s.x(),s.y(),s.z()));
    return List.copyOf(out);
   }
@@ -64,9 +72,21 @@ public final class RendererLogic {
  public static int frameBudget(double lastFrameMs,int configuredMax){
   int max=Math.max(1,configuredMax);
   if(!(lastFrameMs>0)||Double.isNaN(lastFrameMs))return Math.min(8,max);
-  if(lastFrameMs>50)return 1; if(lastFrameMs>33)return Math.min(2,max);
-  if(lastFrameMs>20)return Math.min(4,max); if(lastFrameMs>12)return Math.min(8,max);
+  // Floor of 4 (when configured): budget 1-2 on slow low-end frames
+  // strands terrain; MAX_HOLD_MS deadline is the hard backstop.
+  if(lastFrameMs>50)return Math.min(4,max); if(lastFrameMs>33)return Math.min(4,max);
+  if(lastFrameMs>20)return Math.min(8,max); if(lastFrameMs>12)return Math.min(8,max);
   return max;
+ }
+ /** Sink for issuing a section to vanilla; may throw. */
+ public interface SectionSink{void issue(Section s);}
+ /** Issue every section, per-section fault isolation: a throw on one
+  * section never loses it or the rest. Returns the failures (in order)
+  * for the caller to re-hold/retry; issued+failures == input (R6-13). */
+ public static List<Section> issueAll(List<Section> sections,SectionSink sink){
+  List<Section> failures=new ArrayList<>();
+  for(Section s:sections){try{sink.issue(s);}catch(RuntimeException|LinkageError e){failures.add(s);}}
+  return failures;
  }
  /** Render-frame interval EMA. Samples <=0 or >250ms (menu pause, world
    * load, tab-out) are ignored so a pause cannot poison the budget.

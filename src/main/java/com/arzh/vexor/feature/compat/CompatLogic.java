@@ -221,7 +221,7 @@ public final class CompatLogic {
     public static List<String> gatedModules(Incompatibility entry) {
         if (entry == null || entry.severity() != Severity.FEATURE_OVERLAP) return List.of();
         return switch (entry.modId()) {
-            case "entityculling" -> List.of("entity-occlusion", "distance-culling", "extra-culling");
+            case "entityculling" -> List.of("entity-occlusion", "distance-culling", "extra-culling", "immersive-render");
             case "clumps" -> List.of("xp-orb-merge");
             case "badoptimizations" -> List.of("small-skips", "popups-weather", "particle-cap");
             default -> List.of();

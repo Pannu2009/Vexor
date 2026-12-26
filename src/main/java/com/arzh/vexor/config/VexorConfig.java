@@ -86,8 +86,8 @@ public final class VexorConfig {
                 .define("renderer_scheduler", true);
         RENDERER_REBUILD_BUDGET = client.comment("Max held dirty sections re-issued to vanilla per render frame (adaptive: fewer when render frames are slow; client ticks never count)")
                 .defineInRange("renderer_rebuild_budget_per_frame", 16, 1, 256);
-        RENDERER_NEIGHBOUR_DIRTY = client.comment("Also mark neighbouring sections dirty when a section changes (safer borders)")
-                .define("renderer_neighbour_dirty", true);
+        RENDERER_NEIGHBOUR_DIRTY = client.comment("Also hold the 6 neighbouring sections dirty per section change (default off: vanilla block-dirty already expands to neighbours; on = up to 7x held sections)")
+                .define("renderer_neighbour_dirty", false);
         client.pop();
         CLIENT_SPEC = client.build();
 
@@ -119,7 +119,7 @@ public final class VexorConfig {
     public static volatile boolean immersiveRenderScaling;
     public static volatile boolean rendererScheduler = true;
     public static volatile int rendererRebuildBudget = 16;
-    public static volatile boolean rendererNeighbourDirty = true;
+    public static volatile boolean rendererNeighbourDirty = false;
     public static volatile boolean showRainAndSnow = true;
     public static volatile boolean mergeXpOrbs = true;
     public static volatile double xpMergeRadius = 2.0;
