@@ -64,8 +64,8 @@ class AuditCorrectionTest {
         // Entity 3 (slot 3) gets its priority window 3 windows later and is
         // admitted even after non-priority callers filled their reserve.
         t += 3 * 8_000_000L;
+        assertTrue(budget.tryAcquire(4, t)); // advances to window 3
         assertEquals(3, budget.prioritySlot());
-        assertTrue(budget.tryAcquire(4, t));
         assertTrue(budget.tryAcquire(5, t));
         assertFalse(budget.tryAcquire(6, t));
         assertTrue(budget.tryAcquire(3, t)); // starved entity now admitted
