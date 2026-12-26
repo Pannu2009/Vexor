@@ -155,3 +155,17 @@ XP count preservation, displayTest, occlusion fail-open, cache level-clear, BE/n
 - Parity 0/18 accepted, row 14 PARTIAL. Runtime NOT_RUN, benchmarks
   NOT_RUN (M1 BLOCKED), no FPS/superiority/compatibility claims.
   M9 forbidden.
+
+## Swarm integration wave 1 (0.4.3-rc4, M8 NOT approved)
+
+- Provenance gate applied hard: only eligible-declared sections
+  12/17/22/23 integrated; 21 sections isolated (provisional /
+  weaker-evidence / hold) pending Section 7.4 rulings. See
+  docs/SWARM-INTEGRATION.md.
+- 17 scan wired into AdaptiveEngine analysis (read-only enrichment);
+  23 immersive Phase A render-only, opt-in default OFF, settings
+  toggle + persistence; 12/22 dormant adapters with lifecycle
+  cleanup, no toggle, not parity.
+- Renderer replacement still missing; light replacement excluded v1;
+  parity 0/18 accepted; runtime NOT_RUN; M1 baselines BLOCKED;
+  no FPS/superiority claims; M9 forbidden.

@@ -1,5 +1,5 @@
 # M8 Owner Test Checklist (exact CI jar SHA from verify-jar.txt)
-- [ ] Menu launch, Mods list VEXOR 0.4.2-rc3; verify-jar.txt commit == CI head SHA
+- [ ] Menu launch, Mods list VEXOR 0.4.3-rc4; verify-jar.txt commit == CI head SHA
 - [ ] Log shows module summary + mixin observed summary; /vexor diagnostics in world
 - [ ] Mods -> VEXOR -> Config opens, tabs/search/toggles/sliders, restart persistence (per-field)
 - [ ] Adaptive tab: Analyse, stage Fastest/Balanced/Best Video diff (Balanced = recommendation values), Confirm, Undo; restart, undo still offered
@@ -18,3 +18,7 @@
 - [ ] Sodium/Iris present = clear incompatible message (no provides claim)
 - [ ] ATM10 Lite correctness (no invisible chunks claim until seen)
 Runtime NOT_RUN until owner checks. M8 NOT approved; M9 forbidden.
+- [ ] Adaptive Analyse shows modpack scan grade/top-rated/warnings; presets unchanged, immersive toggle never set by a preset
+- [ ] Immersive render scaling default OFF; turn on: far passive animals drawn on fewer frames, near/named/baby animals normal, ticking unaffected; restart persistence
+- [ ] Safe mode ON: immersive-render/worldgen-queue/batching report DISABLED
+- [ ] Log module summary lists immersive-render, worldgen-queue, batching

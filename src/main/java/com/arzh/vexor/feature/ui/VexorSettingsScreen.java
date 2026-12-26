@@ -139,7 +139,8 @@ public final class VexorSettingsScreen extends Screen {
                 VexorConfig.particleCapPer50ms,
                 VexorConfig.mergeXpOrbs,
                 VexorConfig.xpMergeRadius,
-                VexorConfig.xpMaxValue);
+                VexorConfig.xpMaxValue,
+                VexorConfig.immersiveRenderScaling);
     }
 
     /**
@@ -170,6 +171,8 @@ public final class VexorSettingsScreen extends Screen {
             case "merge_xp_orbs" -> VexorConfig.mergeXpOrbs = values.mergeXpOrbs();
             case "xp_merge_radius" -> VexorConfig.xpMergeRadius = values.xpMergeRadius();
             case "xp_max_value" -> VexorConfig.xpMaxValue = values.xpMaxValue();
+            case "immersive_render_scaling" ->
+                    VexorConfig.immersiveRenderScaling = values.immersiveRenderScaling();
             default -> throw new IllegalArgumentException("unknown option id: " + id);
         }
     }

@@ -15,6 +15,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import com.arzh.vexor.feature.adaptive.mods.ModInfo;
+import com.arzh.vexor.feature.adaptive.mods.ModpackScanner;
+import com.arzh.vexor.feature.adaptive.mods.ModRating;
+import com.arzh.vexor.feature.adaptive.mods.ScanReport;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforgespi.language.IModInfo;
@@ -69,7 +73,8 @@ public final class AdaptiveEngine {
                            List<AdaptiveLogic.ModEvaluation> heaviest,
                            AdaptiveLogic.Result result,
                            PresetLogic.Preset balancedRecommendation,
-                           String gateReason) {
+                           String gateReason,
+                           ScanReport scanReport) {
         public List<String> summaryLines() {
             List<String> lines = new ArrayList<>();
             if (gateReason != null && !gateReason.isEmpty()) {
@@ -93,6 +98,22 @@ public final class AdaptiveEngine {
                             .append('(').append(m.category()).append(')');
                 }
                 lines.add(h.toString());
+            }
+            if (scanReport != null && scanReport.totalMods() > 0) {
+                lines.add("Modpack scan (section 17): grade " + scanReport.grade()
+                        + ", aggregate score " + scanReport.aggregateScore()
+                        + "/100, " + scanReport.heavyMods().size()
+                        + " heavy mods (heuristic rating, not profiling; "
+                        + "dependency data not read, advice capped by category)");
+                StringBuilder top = new StringBuilder("Top rated:");
+                scanReport.ratings().stream().limit(5).forEach(r -> top
+                        .append(' ').append(r.mod().name())
+                        .append('(').append(r.score()).append(',')
+                        .append(r.advice()).append(')'));
+                lines.add(top.toString());
+                for (String warning : scanReport.warnings()) {
+                    lines.add("Scan warning: " + warning);
+                }
             }
             lines.add("Score: capability " + result.capabilityScore()
                     + " - mod load " + result.modLoadPenalty()
@@ -145,12 +166,25 @@ public final class AdaptiveEngine {
         long maxHeapMb = Runtime.getRuntime().maxMemory() / (1024 * 1024);
         long totalRamMb = totalRamMb();
         List<AdaptiveLogic.ModEvaluation> mods = new ArrayList<>();
+        List<ModInfo> scanInput = new ArrayList<>();
         try {
             for (IModInfo info : ModList.get().getMods()) {
-                mods.add(AdaptiveLogic.evaluateMod(info.getModId(), info.getDisplayName()));
+                AdaptiveLogic.ModEvaluation evaluation =
+                        AdaptiveLogic.evaluateMod(info.getModId(), info.getDisplayName());
+                mods.add(evaluation);
+                scanInput.add(new ModInfo(info.getModId(), info.getDisplayName(),
+                        "", "", 0, scanCategory(evaluation.category()),
+                        java.util.Set.of(), java.util.Set.of(), null));
             }
         } catch (RuntimeException | LinkageError e) {
             LOGGER.warn("VEXOR adaptive: mod list unavailable, scoring without it", e);
+        }
+        ScanReport scanReport;
+        try {
+            scanReport = new ModpackScanner().scan(scanInput);
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.warn("VEXOR adaptive: modpack scan failed, continuing without it", e);
+            scanReport = ScanReport.empty();
         }
         Map<AdaptiveLogic.ModCategory, Integer> counts =
                 new EnumMap<>(AdaptiveLogic.ModCategory.class);
@@ -168,8 +202,22 @@ public final class AdaptiveEngine {
         lastAnalysis = new Analysis(cores, maxHeapMb, totalRamMb, mods.size(), weighted,
                 counts, heaviest, result,
                 AdaptiveLogic.recommend(PresetLogic.Preset.BALANCED, result),
-                VexorConfig.moduleGateReason(MODULE_ID));
+                VexorConfig.moduleGateReason(MODULE_ID),
+                scanReport);
         return lastAnalysis;
+    }
+
+    /** Map the existing keyword category onto section 17's category set. */
+    private static com.arzh.vexor.feature.adaptive.mods.ModCategory scanCategory(
+            AdaptiveLogic.ModCategory category) {
+        return switch (category) {
+            case RENDERER -> com.arzh.vexor.feature.adaptive.mods.ModCategory.RENDERING;
+            case WORLDGEN -> com.arzh.vexor.feature.adaptive.mods.ModCategory.WORLDGEN;
+            case ENTITY -> com.arzh.vexor.feature.adaptive.mods.ModCategory.ENTITY;
+            case CONTENT -> com.arzh.vexor.feature.adaptive.mods.ModCategory.CONTENT;
+            case LIBRARY -> com.arzh.vexor.feature.adaptive.mods.ModCategory.LIBRARY;
+            case UNKNOWN -> com.arzh.vexor.feature.adaptive.mods.ModCategory.UNKNOWN;
+        };
     }
 
     private static long totalRamMb() {

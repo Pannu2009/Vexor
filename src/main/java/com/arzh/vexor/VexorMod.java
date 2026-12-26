@@ -26,7 +26,8 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import org.slf4j.Logger;
 
 /**
- * VEXOR 0.4.2-rc3. M0 foundation plus the first feature set: entity occlusion
+ * VEXOR 0.4.3-rc4 (swarm integration wave 1: eligible sections
+ * 12/17/22/23 only). M0 foundation plus the first feature set: entity occlusion
  * and distance culling, painting/item-frame back culling, small no-op skips,
  * popup/rain visual toggles, and server-side XP orb merging. Client features
  * live behind client-only mixins; common code never touches client classes.
@@ -35,7 +36,7 @@ import org.slf4j.Logger;
 @Mod(VexorMod.ID)
 public final class VexorMod {
     public static final String ID = "vexor";
-    public static final String VERSION = "0.4.2-rc3";
+    public static final String VERSION = "0.4.3-rc4";
     private static final Logger LOGGER = LogUtils.getLogger();
 
     private final ModuleRegistry registry = new ModuleRegistry();
@@ -64,6 +65,14 @@ public final class VexorMod {
         register("particle-cap", ModuleRegistry.Side.CLIENT, false, () -> {});
         register("popups-weather", ModuleRegistry.Side.CLIENT, false, () -> {});
         register("adaptive", ModuleRegistry.Side.CLIENT, false, () -> {});
+        // Swarm integration (provenance-eligible sections only, see
+        // docs/SWARM-INTEGRATION.md): 23 immersive render (opt-in OFF),
+        // 12 worldgen queue + 22 batching (dormant, no toggle exposed).
+        register("immersive-render", ModuleRegistry.Side.CLIENT, false, () -> {});
+        register("worldgen-queue", ModuleRegistry.Side.BOTH, false,
+                com.arzh.vexor.feature.worldgen.WorldgenQueueAdapter::register);
+        register("batching", ModuleRegistry.Side.CLIENT, false,
+                com.arzh.vexor.feature.batching.BatchingAdapter::register);
         register("xp-orb-merge", ModuleRegistry.Side.BOTH, false,
                 () -> NeoForge.EVENT_BUS.addListener(
                         (LevelTickEvent.Post e) -> XpOrbMerger.onLevelTick(e)));
@@ -93,7 +102,8 @@ public final class VexorMod {
         if (early.safeMode()) {
             for (String id : java.util.List.of("entity-occlusion", "distance-culling",
                     "extra-culling", "small-skips", "particle-cap", "popups-weather",
-                    "adaptive", "xp-orb-merge")) {
+                    "adaptive", "xp-orb-merge", "immersive-render",
+                    "worldgen-queue", "batching")) {
                 disabled.put(id, "safe mode");
             }
         } else {

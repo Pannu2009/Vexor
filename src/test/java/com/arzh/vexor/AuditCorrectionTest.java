@@ -127,7 +127,7 @@ class AuditCorrectionTest {
             assertFalse(incompatible.contains(overlap), overlap);
         }
         assertFalse(Pattern.compile("(?m)^\\s*provides\\s*=").matcher(toml).find());
-        assertTrue(toml.contains("version=\"0.4.2-rc3\""));
+        assertTrue(toml.contains("version=\"0.4.3-rc4\""));
         // Overlap gating map.
         assertEquals(Set.of("entity-occlusion", "distance-culling", "extra-culling",
                         "xp-orb-merge", "small-skips"),

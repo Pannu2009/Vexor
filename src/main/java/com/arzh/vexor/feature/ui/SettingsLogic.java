@@ -156,6 +156,10 @@ public final class SettingsLogic {
                     "Comma-separated ids that always draw regardless of distance, e.g. minecraft:villager",
                     "whitelist exempt exception always", "distance-culling",
                     0, 1, 1, false, 0),
+            toggle("immersive_render_scaling", Tab.CULLING, Scope.CLIENT,
+                    "Far animal render scaling (opt-in)",
+                    "Off by default. Far passive animals are drawn on fewer frames; they still tick normally. Never set by adaptive presets.",
+                    "immersive far animal distance render scaling opt-in", "immersive-render", false),
             toggle("hide_backs", Tab.CULLING, Scope.CLIENT,
                     "Hide painting / frame backs",
                     "Do not draw paintings and item frames when you are behind them.",
@@ -308,7 +312,8 @@ public final class SettingsLogic {
             int particleCapPer50ms,
             boolean mergeXpOrbs,
             double xpMergeRadius,
-            int xpMaxValue) {
+            int xpMaxValue,
+            boolean immersiveRenderScaling) {
 
         public Values {
             distanceWhitelist = distanceWhitelist == null
@@ -324,7 +329,7 @@ public final class SettingsLogic {
         /** Spec defaults; identical to a fresh config file. */
         public static Values defaults() {
             return new Values(false, true, 80, 80, Set.of(), true, true, false,
-                    true, false, true, 0, true, 2.0, 1000);
+                    true, false, true, 0, true, 2.0, 1000, false);
         }
     }
 
@@ -340,6 +345,7 @@ public final class SettingsLogic {
             case "hide_popups" -> values.hidePopups();
             case "show_rain_and_snow" -> values.showRainAndSnow();
             case "merge_xp_orbs" -> values.mergeXpOrbs();
+            case "immersive_render_scaling" -> values.immersiveRenderScaling();
             default -> throw new IllegalArgumentException("not a toggle option: " + id);
         };
     }
@@ -359,24 +365,16 @@ public final class SettingsLogic {
     /** Copy of {@code values} with one toggle replaced. */
     public static Values withBool(Values values, String id, boolean value) {
         return switch (id) {
-            case "verbose_logging" -> copy(values, value, null, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null);
-            case "hide_behind_walls" -> copy(values, null, value, null, null, null,
-                    null, null, null, null, null, null, null, null, null, null);
-            case "hide_backs" -> copy(values, null, null, null, null, null,
-                    value, null, null, null, null, null, null, null, null, null);
-            case "skip_empty_particles" -> copy(values, null, null, null, null, null,
-                    null, value, null, null, null, null, null, null, null, null);
-            case "skip_tutorial" -> copy(values, null, null, null, null, null,
-                    null, null, value, null, null, null, null, null, null, null);
-            case "skip_fov_effect_when_off" -> copy(values, null, null, null, null, null,
-                    null, null, null, value, null, null, null, null, null, null);
-            case "hide_popups" -> copy(values, null, null, null, null, null,
-                    null, null, null, null, value, null, null, null, null, null);
-            case "show_rain_and_snow" -> copy(values, null, null, null, null, null,
-                    null, null, null, null, null, value, null, null, null, null);
-            case "merge_xp_orbs" -> copy(values, null, null, null, null, null,
-                    null, null, null, null, null, null, null, value, null, null);
+            case "verbose_logging" -> copy(values, value, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            case "hide_behind_walls" -> copy(values, null, value, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+            case "hide_backs" -> copy(values, null, null, null, null, null, value, null, null, null, null, null, null, null, null, null, null);
+            case "skip_empty_particles" -> copy(values, null, null, null, null, null, null, value, null, null, null, null, null, null, null, null, null);
+            case "skip_tutorial" -> copy(values, null, null, null, null, null, null, null, value, null, null, null, null, null, null, null, null);
+            case "skip_fov_effect_when_off" -> copy(values, null, null, null, null, null, null, null, null, value, null, null, null, null, null, null, null);
+            case "hide_popups" -> copy(values, null, null, null, null, null, null, null, null, null, value, null, null, null, null, null, null);
+            case "show_rain_and_snow" -> copy(values, null, null, null, null, null, null, null, null, null, null, value, null, null, null, null, null);
+            case "merge_xp_orbs" -> copy(values, null, null, null, null, null, null, null, null, null, null, null, null, value, null, null, null);
+            case "immersive_render_scaling" -> copy(values, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, value);
             default -> throw new IllegalArgumentException("not a toggle option: " + id);
         };
     }
@@ -386,28 +384,18 @@ public final class SettingsLogic {
         OptionDef def = byId(id);
         double snapped = snap(value, def);
         return switch (id) {
-            case "entity_draw_distance" -> copy(values, null, null,
-                    (int) Math.round(snapped), null, null, null, null, null, null,
-                    null, null, null, null, null, null);
-            case "block_entity_draw_distance" -> copy(values, null, null, null,
-                    (int) Math.round(snapped), null, null, null, null, null, null,
-                    null, null, null, null, null);
-            case "particle_cap" -> copy(values, null, null, null, null, null, null,
-                    null, null, null, null, null, (int) Math.round(snapped), null,
-                    null, null);
-            case "xp_merge_radius" -> copy(values, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, snapped, null);
-            case "xp_max_value" -> copy(values, null, null, null, null, null, null,
-                    null, null, null, null, null, null, null, null,
-                    (int) Math.round(snapped));
+            case "entity_draw_distance" -> copy(values, null, null, (int) Math.round(snapped), null, null, null, null, null, null, null, null, null, null, null, null, null);
+            case "block_entity_draw_distance" -> copy(values, null, null, null, (int) Math.round(snapped), null, null, null, null, null, null, null, null, null, null, null, null);
+            case "particle_cap" -> copy(values, null, null, null, null, null, null, null, null, null, null, null, (int) Math.round(snapped), null, null, null, null);
+            case "xp_merge_radius" -> copy(values, null, null, null, null, null, null, null, null, null, null, null, null, null, snapped, null, null);
+            case "xp_max_value" -> copy(values, null, null, null, null, null, null, null, null, null, null, null, null, null, null, (int) Math.round(snapped), null);
             default -> throw new IllegalArgumentException("not a slider option: " + id);
         };
     }
 
     /** Copy of {@code values} with the always-draw list replaced. */
     public static Values withWhitelist(Values values, Set<String> whitelist) {
-        return copy(values, null, null, null, null, whitelist, null, null, null,
-                null, null, null, null, null, null, null);
+        return copy(values, null, null, null, null, whitelist, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /** Copy of {@code values} with the given options reset to their defaults. */
@@ -455,7 +443,8 @@ public final class SettingsLogic {
             Boolean skipEmptyParticles, Boolean skipTutorial,
             Boolean skipFovEffectWhenOff, Boolean hidePopups,
             Boolean showRainAndSnow, Integer particleCapPer50ms,
-            Boolean mergeXpOrbs, Double xpMergeRadius, Integer xpMaxValue) {
+            Boolean mergeXpOrbs, Double xpMergeRadius, Integer xpMaxValue,
+            Boolean immersiveRenderScaling) {
         return new Values(
                 verboseLogging != null ? verboseLogging : v.verboseLogging(),
                 hideBehindWalls != null ? hideBehindWalls : v.hideBehindWalls(),
@@ -473,7 +462,9 @@ public final class SettingsLogic {
                 particleCapPer50ms != null ? particleCapPer50ms : v.particleCapPer50ms(),
                 mergeXpOrbs != null ? mergeXpOrbs : v.mergeXpOrbs(),
                 xpMergeRadius != null ? xpMergeRadius : v.xpMergeRadius(),
-                xpMaxValue != null ? xpMaxValue : v.xpMaxValue());
+                xpMaxValue != null ? xpMaxValue : v.xpMaxValue(),
+                immersiveRenderScaling != null
+                        ? immersiveRenderScaling : v.immersiveRenderScaling());
     }
 
     // ------------------------------------------------------------------

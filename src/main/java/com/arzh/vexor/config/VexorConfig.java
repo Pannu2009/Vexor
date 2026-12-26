@@ -30,6 +30,7 @@ public final class VexorConfig {
     private static final ModConfigSpec.BooleanValue HIDE_POPUPS;
     private static final ModConfigSpec.BooleanValue SHOW_RAIN_AND_SNOW;
     private static final ModConfigSpec.IntValue PARTICLE_CAP_PER_50MS;
+    private static final ModConfigSpec.BooleanValue IMMERSIVE_RENDER_SCALING;
     private static final ModConfigSpec.BooleanValue MERGE_XP_ORBS;
     private static final ModConfigSpec.DoubleValue XP_MERGE_RADIUS;
     private static final ModConfigSpec.IntValue XP_MAX_VALUE;
@@ -72,6 +73,11 @@ public final class VexorConfig {
         PARTICLE_CAP_PER_50MS = client.comment("Max new particles per 50ms (0 = no limit). Visual only.")
                 .defineInRange("particle_cap_per_50ms", 0, 0, 100000);
         client.pop();
+        client.push("immersive");
+        IMMERSIVE_RENDER_SCALING = client
+                .comment("OPT-IN, default off: far passive animals are drawn on fewer frames (render only; they still tick normally). Never set by adaptive presets.")
+                .define("immersive_render_scaling", false);
+        client.pop();
         CLIENT_SPEC = client.build();
 
         ModConfigSpec.Builder common = new ModConfigSpec.Builder();
@@ -99,6 +105,7 @@ public final class VexorConfig {
     public static volatile boolean skipFovEffectWhenOff = true;
     public static volatile boolean hidePopups;
     public static volatile int particleCapPer50ms;
+    public static volatile boolean immersiveRenderScaling;
     public static volatile boolean showRainAndSnow = true;
     public static volatile boolean mergeXpOrbs = true;
     public static volatile double xpMergeRadius = 2.0;
@@ -209,6 +216,7 @@ public final class VexorConfig {
             case "hide_popups" -> hidePopups;
             case "show_rain_and_snow" -> showRainAndSnow;
             case "particle_cap" -> particleCapPer50ms;
+            case "immersive_render_scaling" -> immersiveRenderScaling;
             case "merge_xp_orbs" -> mergeXpOrbs;
             case "xp_merge_radius" -> xpMergeRadius;
             case "xp_max_value" -> xpMaxValue;
@@ -230,6 +238,7 @@ public final class VexorConfig {
             case "hide_popups" -> hidePopups = (Boolean) v;
             case "show_rain_and_snow" -> showRainAndSnow = (Boolean) v;
             case "particle_cap" -> particleCapPer50ms = (Integer) v;
+            case "immersive_render_scaling" -> immersiveRenderScaling = (Boolean) v;
             case "merge_xp_orbs" -> mergeXpOrbs = (Boolean) v;
             case "xp_merge_radius" -> xpMergeRadius = (Double) v;
             case "xp_max_value" -> xpMaxValue = (Integer) v;
@@ -270,6 +279,7 @@ public final class VexorConfig {
         hidePopups = read(HIDE_POPUPS::get, hidePopups);
         showRainAndSnow = read(SHOW_RAIN_AND_SNOW::get, showRainAndSnow);
         particleCapPer50ms = read(PARTICLE_CAP_PER_50MS::get, particleCapPer50ms);
+        immersiveRenderScaling = read(IMMERSIVE_RENDER_SCALING::get, immersiveRenderScaling);
         mergeXpOrbs = read(MERGE_XP_ORBS::get, mergeXpOrbs);
         xpMergeRadius = read(XP_MERGE_RADIUS::get, xpMergeRadius);
         xpMaxValue = read(XP_MAX_VALUE::get, xpMaxValue);
@@ -313,6 +323,8 @@ public final class VexorConfig {
             case "show_rain_and_snow" ->
                     write(CLIENT_SPEC, SHOW_RAIN_AND_SNOW, showRainAndSnow);
             case "particle_cap" -> write(CLIENT_SPEC, PARTICLE_CAP_PER_50MS, particleCapPer50ms);
+            case "immersive_render_scaling" ->
+                    write(CLIENT_SPEC, IMMERSIVE_RENDER_SCALING, immersiveRenderScaling);
             case "merge_xp_orbs" -> write(COMMON_SPEC, MERGE_XP_ORBS, mergeXpOrbs);
             case "xp_merge_radius" -> write(COMMON_SPEC, XP_MERGE_RADIUS, xpMergeRadius);
             case "xp_max_value" -> write(COMMON_SPEC, XP_MAX_VALUE, xpMaxValue);

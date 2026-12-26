@@ -163,3 +163,11 @@ AI Improvements, FlowSched), plus ImmediatelyFast/Noisium/Clumps
 licence files present in the reference. VEXOR includes none of that
 code, so no upstream licence text is reproduced in the jar; CREDITS.md
 records inspiration-level credit only where true.
+
+## Swarm integration wave 1 (0.4.3-rc4)
+
+Only sections ruled Eligible (declared) in the swarm provenance
+register (12, 17, 22, 23) were integrated. Provisional,
+weaker-evidence and hold sections remain isolated in the swarm tree;
+no eligibility is claimed for them and no clean-room claim is made.
+Detail: docs/SWARM-INTEGRATION.md.

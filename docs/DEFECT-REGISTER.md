@@ -42,3 +42,14 @@ unit test where pure logic; runtime NOT_RUN for all.
 Open: D-01 (renderer), D-14, D-15, R2-09 (eligibility ruling pending
 lead+owner; register/claim fixes done). Everything else fixed in code,
 runtime NOT_RUN. M8 not approved, M9 forbidden.
+
+## Swarm integration wave 1 (0.4.3-rc4)
+
+| ID | Sev | Defect | State |
+|---|---|---|---|
+| S-01 | P1 | 21/25 swarm sections provenance-ineligible (provisional/weaker/hold) | Isolated, not integrated; 7.4 rulings owed |
+| S-02 | P1 | Section 06 entitytick QA P1 (lcm AI-period) | Open in swarm tree; section isolated, default OFF there |
+| S-03 | P1 | Section 14 lightqueue producer-hook P1 | Open; section isolated, client-only design |
+| S-04 | P2 | Section 17 has no QA gate; dependency data not read by adapter | Scan read-only, labelled; QA owed |
+| S-05 | P2 | Sections 12/22 dormant (no producer/draw hook) | No toggle exposed; not parity |
+| S-06 | P2 | Immersive render frame-skip may flicker at band edges | Opt-in OFF, passive animals only, playtest owed |

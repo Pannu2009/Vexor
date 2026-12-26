@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="All Rights Reserved"
 [[mods]]
 modId="vexor"
-version="0.4.2-rc3"
+version="0.4.3-rc4"
 displayName="VEXOR"
 displayTest="IGNORE_ALL_VERSION"
 authors="Arzh"

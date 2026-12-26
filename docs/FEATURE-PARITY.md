@@ -27,3 +27,13 @@ Plus VEXOR own: presets, FPS Box, watchdog/fail-safe, compat gating, benchmark d
 Parity check is black-box observable behaviour vs Majium Build 42; missing feature removing workload = workload mismatch, not optimization. Any row re-scoped needs Ajay+ChatGPT explicit decision recorded here.
 
 Tiers: see PARITY-TIERS.md (Initial 6/Deferred 6/Experimental 5/Excluded v1 1). Row13 split 13a scheduling not parity / 13b replacement unresolved.
+
+## Status 0.4.3-rc4 (swarm wave 1)
+
+Accepted: **0/18**. Rows 6 (batching) and 7 (worldgen): dormant
+logic integrated, no producer/draw hook = **NOT_IMPLEMENTED**.
+Row 9 (immersive): Phase A render-only opt-in integrated, tick
+scaling absent = **PARTIAL, not accepted**. Row 1 renderer
+**MISSING** (scheduler section 01 provenance-isolated). Row 13
+light replacement **EXCLUDED v1**. All other rows unchanged from
+rc3; disconnected logic never counts as implemented.

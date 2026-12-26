@@ -1,6 +1,12 @@
 package com.arzh.vexor.feature.culling;
 
 import com.arzh.vexor.config.VexorConfig;
+import com.arzh.vexor.feature.immersive.Decision;
+import com.arzh.vexor.feature.immersive.ImmersiveConfig;
+import com.arzh.vexor.feature.immersive.ImmersivePolicy;
+import com.arzh.vexor.feature.immersive.RenderTier;
+import com.arzh.vexor.feature.immersive.Subject;
+import com.arzh.vexor.feature.immersive.SubjectKind;
 import com.mojang.logging.LogUtils;
 import java.util.HashMap;
 import java.util.Map;
@@ -75,6 +81,9 @@ public final class ClientCulling {
     private static final Map<Integer, Boolean> entityDistanceState = new HashMap<>();
     private static final Map<Long, Boolean> blockEntityDistanceState = new HashMap<>();
     private static boolean errorLogged;
+    /** Section 23 policy, balanced preset; the config toggle is the gate. */
+    private static final ImmersivePolicy IMMERSIVE_POLICY =
+            new ImmersivePolicy(ImmersiveConfig.defaults().withEnabled(true));
     private static java.lang.ref.WeakReference<Level> lastLevelRef;
 
     private ClientCulling() {}
@@ -92,7 +101,9 @@ public final class ClientCulling {
                     && (entity instanceof Painting || entity instanceof ItemFrame);
             boolean occlusionOn = VexorConfig.moduleAllowed("entity-occlusion")
                     && VexorConfig.hideBehindWalls;
-            if (!distanceOn && !backsOn && !occlusionOn) return false;
+            boolean immersiveOn = VexorConfig.moduleAllowed("immersive-render")
+                    && VexorConfig.immersiveRenderScaling;
+            if (!distanceOn && !backsOn && !occlusionOn && !immersiveOn) return false;
             if (isExempt(entity)) return false;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return false;
@@ -122,6 +133,26 @@ public final class ClientCulling {
                 if (DistanceLogic.facingAway(cam.x, cam.y, cam.z,
                         entity.getX(), entity.getY(), entity.getZ(),
                         facing.getStepX(), facing.getStepY(), facing.getStepZ())) {
+                    return true;
+                }
+            }
+
+            // Immersive render scaling (section 23, Phase A render-only,
+            // opt-in default OFF, never set by presets): far passive
+            // animals only, drawn on fewer frames. Ticking is untouched.
+            // Babies, targeted or recently hurt animals are exempt;
+            // isExempt above already covers named/leashed/ridden/glowing.
+            if (immersiveOn
+                    && entity instanceof net.minecraft.world.entity.animal.Animal animal
+                    && !animal.isBaby()) {
+                boolean recentlyActive = animal.hurtTime > 0
+                        || animal.getTarget() != null;
+                Decision decision = IMMERSIVE_POLICY.evaluate(new Subject(
+                        entity.getId(), SubjectKind.SCALABLE_ENTITY, distSq,
+                        false, false, recentlyActive, true),
+                        mc.level.getGameTime());
+                if (decision.renderTier() != RenderTier.FULL
+                        && !decision.tickThisTick()) {
                     return true;
                 }
             }

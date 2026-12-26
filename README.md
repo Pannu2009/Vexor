@@ -9,7 +9,9 @@ benchmark behind it.
 
 Repository: https://github.com/Pannu2009/Vexor
 
-## Current status: 0.4.2-rc3 Agent-2 P1 correction build, M8 RC NOT approved, runtime NOT_RUN
+## Current status: 0.4.3-rc4 swarm integration wave 1 (eligible sections 12/17/22/23 only), M8 RC NOT approved, runtime NOT_RUN
+
+21 of 25 swarm sections are provenance-isolated pending Section 7.4 rulings; see docs/SWARM-INTEGRATION.md.
 
 Historical note: M0 was foundation only (no optimization features). The
 current build is past M0: culling, small skips, particle cap, XP orb

@@ -2,7 +2,7 @@ plugins {
     id 'java-library'
     id 'net.neoforged.moddev' version '2.0.148'
 }
-version = '0.4.2-rc3'
+version = '0.4.3-rc4'
 group = 'com.arzh.vexor'
 base { archivesName = 'vexor' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
@@ -63,6 +63,8 @@ tasks.register('verifyJar') {
         ['EntityRenderDispatcherMixin','BlockEntityRenderDispatcherMixin','ParticleEngineMixin','AbstractClientPlayerMixin','TutorialMixin','ToastComponentMixin','LevelRendererMixin','ExperienceOrbAccessor'].each {
             assert names.contains('com/arzh/vexor/mixin/' + it + '.class') : "mixin class missing ${it}" }
         ['VexorMod','VexorClientMod','feature/adaptive/AdaptiveEngine',
+         'feature/adaptive/mods/ModpackScanner','feature/immersive/ImmersivePolicy',
+         'feature/worldgen/WorldgenQueueAdapter','feature/batching/BatchingAdapter',
          'feature/adaptive/AdaptiveLogic','feature/compat/CompatLogic',
          'feature/culling/OcclusionBudget','config/ConfigWriteLogic',
          'diagnostics/MixinDiagnostics'].each {
