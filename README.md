@@ -9,7 +9,7 @@ benchmark behind it.
 
 Repository: https://github.com/Pannu2009/Vexor
 
-## Current status: M0 — clean boot skeleton
+## Current status: M2+M3 — first feature set (0.1.0-m3), runtime NOT_RUN
 
 M0 is foundation only. It proves the project can build, boot, and be removed
 cleanly. **M0 contains no optimization features** — no renderer changes, no

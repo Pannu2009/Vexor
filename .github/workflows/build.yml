@@ -25,7 +25,7 @@ jobs:
       - name: Upload CI artifact (not a public release)
         uses: actions/upload-artifact@v4
         with:
-          name: vexor-m0-ci
+          name: vexor-m3-ci
           path: |
             src/build/libs/*.jar
             src/build/verify-jar.txt

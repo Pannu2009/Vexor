@@ -3,10 +3,10 @@ loaderVersion="[4,)"
 license="All Rights Reserved"
 [[mods]]
 modId="vexor"
-version="0.0.1-m0"
+version="0.1.0-m3"
 displayName="VEXOR"
 authors="Arzh"
-description="VEXOR — Unleash the Performance. Independent optimization platform. M0 Clean Boot: foundation only, no optimization features yet."
+description="VEXOR - Unleash the Performance. Independent optimization platform. M2+M3: entity occlusion/distance culling, small skips, popup/rain toggles, XP orb merging."
 [[dependencies.vexor]]
 modId="neoforge"
 type="required"
@@ -19,3 +19,5 @@ type="required"
 versionRange="[1.21.1,1.22)"
 ordering="NONE"
 side="BOTH"
+[[mixins]]
+config="vexor.mixins.json"

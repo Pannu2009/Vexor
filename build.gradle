@@ -2,7 +2,7 @@ plugins {
     id 'java-library'
     id 'net.neoforged.moddev' version '2.0.148'
 }
-version = '0.0.1-m0'
+version = '0.1.0-m3'
 group = 'com.arzh.vexor'
 base { archivesName = 'vexor' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
@@ -33,7 +33,10 @@ tasks.register('verifyJar') {
         def toml = zip.getInputStream(tomlEntry).text
         assert toml.count('[[mods]]') == 1 : 'exactly one [[mods]] required'
         assert toml.contains('modId="vexor"')
-        assert !toml.toLowerCase().contains('provides') : 'no provides claims in M0'
+        assert !toml.toLowerCase().contains('provides') : 'no provides claims'
+        assert toml.contains('version="0.1.0-m3"') : 'version must match metadata'
+        assert names.contains('vexor.mixins.json') : 'mixin config missing'
+        assert names.contains('com/arzh/vexor/mixin/EntityRenderDispatcherMixin.class')
         assert !toml.toLowerCase().contains('sodium') && !toml.toLowerCase().contains('indium')
         assert names.contains('com/arzh/vexor/VexorMod.class')
         def sha = java.security.MessageDigest.getInstance('SHA-256')

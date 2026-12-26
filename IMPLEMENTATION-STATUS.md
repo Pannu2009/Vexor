@@ -72,3 +72,33 @@ work begin.
 - Jar vexor-0.0.1-m0.jar 22392 bytes sha256 13eb01f0a23882db81acba32210d6839caef82e7b249f5d0a682f8454427fd89, 31 entries, one [[mods]] vexor, no nested jars, no provides.
 - Runtime NOT_RUN: menu/world/save/reload/removal/dedicated-server await Ajay boot of exact SHA. M0 not passed until then.
 - No public release build published; CI artifact only.
+
+## M2+M3 delivery 2026-12-25 (0.1.0-m3)
+
+First feature set, own clean-room code. Runtime **NOT_RUN** until Ajay boots
+the exact jar SHA; no FPS claims. Benchmarks still NOT_RUN (M1 incomplete).
+
+Implemented (config-gated, fail-open, early-kill/safe-mode gated):
+1. Entity occlusion culling — hide entities fully behind opaque full cubes
+   (5 sample rays, staggered budgeted rechecks, exemptions: players, glowing,
+   visible nameplates, bosses, projectiles, TNT, boats/minecarts). Default ON.
+2. Distance culling — mobs + block entities, default 80 blocks, hysteresis,
+   whitelist, same exemptions. Render only; ticks untouched.
+3. Small skips — empty (null) particle spawn skip, FOV-effect skip when the
+   setting is off (vanilla already returns exactly 1.0 there), tutorial skip
+   toggle (default off). Empty debug-renderer skip: **NOT_DONE** — no provable
+   "nothing enabled" check without shadowing many private fields.
+4. Toast/popup hide toggle (default off) and rain/snow visual toggle
+   (default show). Weather itself untouched.
+5. XP orb merging — server-side, every 20 ticks, bounded scan, value cap,
+   total XP preserved exactly, spawn-before-discard. Default ON.
+6. Painting/item-frame back culling when strictly behind. Sign-text-only
+   culling: **NOT_DONE** — no safe API to skip only sign text without also
+   removing the sign board; signs still get block-entity distance culling.
+
+Known limitations: occlusion uses mid-height samples only (tall entities
+poking above a wall at head height may hide if mid-body is covered — recheck
+stagger is 4-7 ticks); merged XP orbs are fresh orbs (age/motion reset);
+hidden toasts are dropped, not queued; mixin injectors are fail-soft
+(defaultRequire 0), so a changed vanilla signature disables that feature
+instead of crashing — runtime boot must confirm each feature actually fires.

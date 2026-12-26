@@ -1,8 +1,10 @@
 package com.arzh.vexor;
 
 import com.arzh.vexor.config.EarlyConfig;
+import com.arzh.vexor.config.VexorConfig;
 import com.arzh.vexor.core.ModuleRegistry;
 import com.arzh.vexor.diagnostics.Diagnostics;
+import com.arzh.vexor.feature.xp.XpOrbMerger;
 import com.arzh.vexor.profiler.Profiler;
 import com.arzh.vexor.watchdog.Watchdog;
 import com.mojang.logging.LogUtils;
@@ -14,34 +16,25 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import org.slf4j.Logger;
 
 /**
- * VEXOR M0 Clean Boot. Foundation only: registry, config, diagnostics,
- * profiler and watchdog shells. No optimization features, no mixins,
- * no world data, no compatibility claims.
+ * VEXOR M2+M3. M0 foundation plus the first feature set: entity occlusion
+ * and distance culling, painting/item-frame back culling, small no-op skips,
+ * popup/rain visual toggles, and server-side XP orb merging. Client features
+ * live behind client-only mixins; common code never touches client classes.
+ * Every feature is config-gated, early-kill/safe-mode gated, and fails open.
  */
 @Mod(VexorMod.ID)
 public final class VexorMod {
     public static final String ID = "vexor";
-    public static final String VERSION = "0.0.1-m0";
+    public static final String VERSION = "0.1.0-m3";
     private static final Logger LOGGER = LogUtils.getLogger();
-
-    public static final ModConfigSpec CLIENT_SPEC;
-    public static final ModConfigSpec COMMON_SPEC;
-    public static final ModConfigSpec.BooleanValue VERBOSE_LOGGING;
-    static {
-        ModConfigSpec.Builder client = new ModConfigSpec.Builder();
-        VERBOSE_LOGGING = client.comment("Verbose VEXOR boot logging").define("verbose_logging", false);
-        CLIENT_SPEC = client.build();
-        ModConfigSpec.Builder common = new ModConfigSpec.Builder();
-        common.comment("M0 shell only; no gameplay or performance settings yet")
-              .define("shell_enabled", true);
-        COMMON_SPEC = common.build();
-    }
 
     private final ModuleRegistry registry = new ModuleRegistry();
     private final Profiler profiler = new Profiler();
@@ -49,29 +42,49 @@ public final class VexorMod {
 
     public VexorMod(IEventBus bus, ModContainer container) {
         long start = System.nanoTime();
-        container.registerConfig(ModConfig.Type.CLIENT, CLIENT_SPEC);
-        container.registerConfig(ModConfig.Type.COMMON, COMMON_SPEC);
+        container.registerConfig(ModConfig.Type.CLIENT, VexorConfig.CLIENT_SPEC);
+        container.registerConfig(ModConfig.Type.COMMON, VexorConfig.COMMON_SPEC);
+        bus.addListener((ModConfigEvent.Loading e) -> VexorConfig.refresh());
+        bus.addListener((ModConfigEvent.Reloading e) -> VexorConfig.refresh());
+        VexorConfig.refresh();
 
         Path earlyFile = FMLPaths.CONFIGDIR.get().resolve("vexor").resolve("early.properties");
         EarlyConfig.Snapshot early = EarlyConfig.load(earlyFile, 1L);
+        VexorConfig.setGates(early.safeMode(), early.killedModules());
 
-        registry.register(new ModuleRegistry.VexorModule() {
-            public String id() { return "core"; }
-            public ModuleRegistry.Side side() { return ModuleRegistry.Side.BOTH; }
-            public boolean core() { return true; }
-            public void init() { /* inert core proves lifecycle */ }
-        });
+        register("core", ModuleRegistry.Side.BOTH, true, () -> {});
+        // Client render features are mixin-driven; init is a registry marker.
+        // No client classes are referenced here, so a dedicated server is safe.
+        register("entity-occlusion", ModuleRegistry.Side.CLIENT, false, () -> {});
+        register("distance-culling", ModuleRegistry.Side.CLIENT, false, () -> {});
+        register("extra-culling", ModuleRegistry.Side.CLIENT, false, () -> {});
+        register("small-skips", ModuleRegistry.Side.CLIENT, false, () -> {});
+        register("popups-weather", ModuleRegistry.Side.CLIENT, false, () -> {});
+        register("xp-orb-merge", ModuleRegistry.Side.BOTH, false,
+                () -> NeoForge.EVENT_BUS.addListener(
+                        (LevelTickEvent.Post e) -> XpOrbMerger.onLevelTick(e)));
 
         ModuleRegistry.Side side = FMLEnvironment.dist == Dist.CLIENT
                 ? ModuleRegistry.Side.CLIENT : ModuleRegistry.Side.SERVER;
         Set<String> killed = early.safeMode()
-                ? Set.of() : early.killedModules();
+                ? Set.of("entity-occlusion", "distance-culling", "extra-culling",
+                        "small-skips", "popups-weather", "xp-orb-merge")
+                : early.killedModules();
         registry.initAll(side, killed);
         profiler.record(Profiler.Section.BOOT, System.nanoTime() - start);
         LOGGER.info(Diagnostics.of(VERSION, early, registry).summaryLine());
-        if (early.verbose()) {
+        if (early.verbose() || VexorConfig.verboseLogging) {
             registry.statuses().forEach(s -> LOGGER.info("module {} {} {}", s.id(), s.state(), s.reason()));
         }
+    }
+
+    private void register(String id, ModuleRegistry.Side side, boolean core, Runnable init) {
+        registry.register(new ModuleRegistry.VexorModule() {
+            public String id() { return id; }
+            public ModuleRegistry.Side side() { return side; }
+            public boolean core() { return core; }
+            public void init() { init.run(); }
+        });
     }
 
     public List<ModuleRegistry.ModuleStatus> moduleStatuses() { return registry.statuses(); }
