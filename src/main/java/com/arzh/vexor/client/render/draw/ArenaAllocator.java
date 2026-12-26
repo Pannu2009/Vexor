@@ -99,10 +99,11 @@ public final class ArenaAllocator {
         if (handle == null || handle.isEmpty()) {
             throw new IllegalArgumentException("cannot free an empty handle");
         }
-        Integer orderBoxed = liveByOffset.remove(handle.offsetBytes());
+        Integer orderBoxed = liveByOffset.get(handle.offsetBytes());
         if (orderBoxed == null || (1 << orderBoxed) != handle.sizeBytes()) {
             throw new IllegalArgumentException("handle is not live in this arena: " + handle);
         }
+        liveByOffset.remove(handle.offsetBytes());
         int order = orderBoxed;
         int offset = handle.offsetBytes();
         usedBytes -= 1L << order;

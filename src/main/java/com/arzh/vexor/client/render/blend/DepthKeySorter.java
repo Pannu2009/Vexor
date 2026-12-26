@@ -48,7 +48,7 @@ public final class DepthKeySorter {
         Objects.requireNonNull(quads, "quads");
         Objects.requireNonNull(pose, "pose");
         int n = quads.length;
-        growScratchTo(n);
+        ensureCapacity(n);
         CameraPose unit = pose.normalised();
         for (int i = 0; i < n; i++) {
             QuadDepthKey quad = Objects.requireNonNull(quads[i], "quads[" + i + "]");
@@ -114,7 +114,7 @@ public final class DepthKeySorter {
         }
     }
 
-    private void growScratchTo(int n) {
+    private void ensureCapacity(int n) {
         if (order.length < n) {
             // Geometric growth: amortised O(1) per quad across repeated sorts.
             int capacity = Math.max(n, order.length + (order.length >> 1) + 16);

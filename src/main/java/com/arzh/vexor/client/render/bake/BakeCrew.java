@@ -30,6 +30,7 @@ public final class BakeCrew implements AutoCloseable {
     private final int threadCount;
     private final List<Thread> workers = new ArrayList<>();
     private final AtomicBoolean running = new AtomicBoolean(false);
+    private final AtomicBoolean closed = new AtomicBoolean(false);
     private final AtomicLong meshedCount = new AtomicLong();
     private final AtomicLong failedCount = new AtomicLong();
     private final AtomicLong cancelledCount = new AtomicLong();
@@ -53,7 +54,7 @@ public final class BakeCrew implements AutoCloseable {
     }
 
     public synchronized void start() {
-        if (!running.compareAndSet(false, true)) {
+        if (closed.get() || !running.compareAndSet(false, true)) {
             return;
         }
         for (int i = 0; i < threadCount; i++) {
@@ -68,6 +69,7 @@ public final class BakeCrew implements AutoCloseable {
     public Optional<BakeTicket> submit(SectionRef section, long distanceSquared,
                                        Supplier<SectionSnapshot> snapshotSupplier,
                                        Consumer<BakeOutcome> listener) {
+        if (closed.get()) return Optional.empty();
         return queue.submit(section, distanceSquared, snapshotSupplier, listener);
     }
 
@@ -112,7 +114,7 @@ public final class BakeCrew implements AutoCloseable {
         BakeOutcome outcome;
         try {
             SectionSnapshot snapshot = entry.snapshotSupplier.get();
-            MeshPayload payload = mesher.mesh(new CancellableSnapshot(snapshot, ticket));
+            BakePayload payload = mesher.mesh(new CancellableSnapshot(snapshot, ticket));
             outcome = new BakeOutcome.Meshed(entry.section, payload);
             meshedCount.incrementAndGet();
         } catch (Throwable t) {
@@ -153,14 +155,15 @@ public final class BakeCrew implements AutoCloseable {
      */
     @Override
     public synchronized void close() {
-        if (!running.compareAndSet(true, false)) {
+        if (!closed.compareAndSet(false, true)) {
             return;
         }
+        running.set(false);
         // Drain queued entries so their listeners get a Cancelled outcome.
         try {
             BakeQueue.Entry entry;
             while ((entry = queue.poll(0, TimeUnit.MILLISECONDS)) != null) {
-                entry.ticket.cancel();
+                try { entry.ticket.cancel(); } catch (Throwable ignored) {}
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

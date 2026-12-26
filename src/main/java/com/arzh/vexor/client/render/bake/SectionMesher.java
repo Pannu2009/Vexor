@@ -9,5 +9,5 @@ package com.arzh.vexor.client.render.bake;
 @FunctionalInterface
 public interface SectionMesher {
 
-    MeshPayload mesh(SectionSnapshot snapshot) throws Exception;
+    BakePayload mesh(SectionSnapshot snapshot) throws Exception;
 }

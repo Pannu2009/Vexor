@@ -126,7 +126,7 @@ public final class SightTest {
         // --- Settings presets ---
         VexorSettings settings = new VexorSettings();
         settings.applyPreset(VexorSettings.QualityPreset.FASTEST);
-        check(settings.renderDistanceSections == 8 && !settings.smoothLighting,
+        check(settings.renderDistanceSections == 6 && !settings.smoothLighting, // reconciled FASTEST r=6 (lane 1)
                 "Fastest preset values");
         settings.applyPreset(VexorSettings.QualityPreset.BEST_VIDEO);
         check(settings.renderDistanceSections == 20 && settings.smoothLighting,

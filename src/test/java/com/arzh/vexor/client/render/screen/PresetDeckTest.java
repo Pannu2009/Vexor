@@ -1,5 +1,7 @@
 package com.arzh.vexor.client.render.screen;
 
+import com.arzh.vexor.client.render.core.VexorSettings.QualityPreset;
+
 /** Plain-Java test (main method, no framework) for presets + draft binding. */
 public final class PresetDeckTest {
 
@@ -45,10 +47,10 @@ public final class PresetDeckTest {
         assertEquals("render distance clamped", 32, draft.getStepped("render_distance"));
 
         // Search finds options across categories.
-        assertTrue("search render", OptionCatalog.filterOptions("render dist").stream()
+        assertTrue("search render", OptionCatalog.search("render dist").stream()
                 .anyMatch(o -> o.id().equals("render_distance")));
         assertTrue("search empty query returns all",
-                OptionCatalog.filterOptions("").size() == OptionCatalog.all().size());
+                OptionCatalog.search("").size() == OptionCatalog.all().size());
 
         System.out.println("PresetDeckTest PASS");
     }

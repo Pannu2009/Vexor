@@ -218,9 +218,9 @@ public final class DrawTests {
         check(ring.acquire().isEmpty(), "ring full: acquire defers instead of stalling");
 
         UploadRing.UploadSlot slot = first.get();
-        QuadVertexLayout.writeVertexBytes(sampleQuad(), samplePaint(), slot.staging(), 0);
+        QuadVertexLayout.encode(sampleQuad(), samplePaint(), slot.staging(), 0);
         ring.submit(slot, 42, 0, QuadVertexLayout.QUAD_BYTES);
-        check(slot.slotState() == UploadRing.SlotState.IN_FLIGHT, "submitted slot in flight");
+        check(slot.state() == UploadRing.SlotState.IN_FLIGHT, "submitted slot in flight");
         check(bridge.writes == 1 && bridge.bytesWritten == QuadVertexLayout.QUAD_BYTES,
                 "bytes copied through bridge exactly once");
 
@@ -229,7 +229,7 @@ public final class DrawTests {
 
         bridge.fencesComplete = true;
         check(ring.reapFinished() == 1, "completed fence reaps its slot");
-        check(slot.slotState() == UploadRing.SlotState.FREE, "reaped slot is FREE");
+        check(slot.state() == UploadRing.SlotState.FREE, "reaped slot is FREE");
     }
 
     // ---- draw batch ----

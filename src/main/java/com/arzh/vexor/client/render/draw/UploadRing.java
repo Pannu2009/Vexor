@@ -41,11 +41,11 @@ public final class UploadRing {
                     .order(ByteOrder.LITTLE_ENDIAN);
         }
 
-        public int slotPosition() {
+        public int index() {
             return index;
         }
 
-        public SlotState slotState() {
+        public SlotState state() {
             return state;
         }
 
@@ -122,10 +122,16 @@ public final class UploadRing {
                     "byteCount " + byteCount + " outside 1.." + slot.capacityBytes());
         }
         slot.state = SlotState.READY;
-        ByteBuffer view = slot.staging.duplicate().order(ByteOrder.LITTLE_ENDIAN);
-        view.position(0).limit(byteCount);
-        bridge.writeBuffer(destinationBuffer, destinationOffset, view);
-        slot.fenceToken = bridge.issueFence();
+        try {
+            ByteBuffer view = slot.staging.duplicate().order(ByteOrder.LITTLE_ENDIAN);
+            view.position(0).limit(byteCount);
+            bridge.writeBuffer(destinationBuffer, destinationOffset, view);
+            slot.fenceToken = bridge.issueFence();
+        } catch (RuntimeException | Error e) {
+            slot.fenceToken = 0;
+            slot.state = SlotState.FREE;
+            throw e;
+        }
         slot.state = SlotState.IN_FLIGHT;
     }
 

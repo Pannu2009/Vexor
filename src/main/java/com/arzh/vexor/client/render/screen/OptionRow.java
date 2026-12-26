@@ -70,6 +70,9 @@ public final class OptionRow {
                 return true;
             }
             case CHOICE -> {
+                if (button != 0 && button != 1) {
+                    return false;
+                }
                 int count = option.choices().size();
                 int delta = button == 1 ? -1 : 1;
                 int next = Math.floorMod(settings.getChoice(option.id()) + delta, count);
@@ -80,7 +83,12 @@ public final class OptionRow {
                 if (button != 0) {
                     return false;
                 }
-                double fraction = (mouseX - controlX()) / CONTROL_WIDTH;
+                // Fraction over the drawn track (inset 4px each side,
+                // knob 4px wide), not the whole control box, so the
+                // click lands on the value under the cursor.
+                double fraction = (mouseX - controlX() - 4)
+                        / (CONTROL_WIDTH - 12.0);
+                fraction = Math.max(0.0, Math.min(1.0, fraction));
                 int raw = option.min() + (int) Math.round(fraction * (option.max() - option.min()));
                 settings.setStepped(option.id(), raw); // draft snaps to step grid
                 return true;

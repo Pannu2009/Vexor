@@ -1,7 +1,6 @@
 package com.arzh.vexor.client.render.draw;
 
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -12,13 +11,13 @@ import java.util.function.Consumer;
  * because a driver that failed once mid-frame will usually fail again, and
  * retrying every frame would spam both the log and the driver.
  *
- * <p>Thread-safe: concurrent trips log exactly once (hardening pass).
+ * <p>Render-thread only; deliberately unsynchronised, like the rest of draw.
  */
 public final class GlFailureGate {
 
     private final Consumer<String> logOnce;
-    private final AtomicBoolean tripped = new AtomicBoolean();
-    private volatile String tripReason;
+    private boolean tripped;
+    private String tripReason;
 
     /** @param logOnce sink for the single failure message (e.g. a logger). */
     public GlFailureGate(Consumer<String> logOnce) {
@@ -26,7 +25,7 @@ public final class GlFailureGate {
     }
 
     public boolean isTripped() {
-        return tripped.get();
+        return tripped;
     }
 
     /** Reason for the first trip, or null while the gate is healthy. */
@@ -41,18 +40,18 @@ public final class GlFailureGate {
      * @return true if this call was the first trip
      */
     public boolean trip(String reason) {
-        Objects.requireNonNull(reason, "reason");
-        if (!tripped.compareAndSet(false, true)) {
+        if (tripped) {
             return false;
         }
-        tripReason = reason;
+        tripped = true;
+        tripReason = Objects.requireNonNull(reason, "reason");
         logOnce.accept("VEXOR drawing disabled, falling back to vanilla: " + reason);
         return true;
     }
 
     /** Re-arms the gate. Call on renderer restart / dimension change only. */
     public void reset() {
-        tripped.set(false);
+        tripped = false;
         tripReason = null;
     }
 }

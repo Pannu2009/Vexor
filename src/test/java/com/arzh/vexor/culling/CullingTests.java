@@ -66,18 +66,18 @@ public final class CullingTests {
            && s.particleDensityPercent == 100 && s.toastConcurrencyCap == 0
            && s.weatherDensityLevel == 0 && s.keepSpawnChunksLoaded, "defaults vanilla");
         // particle density exact ratio + cap
-        ClientExtrasSettings s2 = new ClientExtrasSettings();
+        ClientExtrasSettings s2 = new ClientExtrasSettings(); s2.extrasEnabled = true;
         s2.particleDensityPercent = 50; s2.sanitise();
         ParticleBudgeter pb = new ParticleBudgeter(s2);
         int admitted = 0; for (int i = 0; i < 1000; i++) if (pb.admit(1)) admitted++;
         ok(admitted == 500, "density 50% exact got " + admitted);
-        ClientExtrasSettings s3 = new ClientExtrasSettings();
+        ClientExtrasSettings s3 = new ClientExtrasSettings(); s3.extrasEnabled = true;
         s3.particleCapPerFrame = 100; s3.sanitise();
         ParticleBudgeter pb2 = new ParticleBudgeter(s3);
         int a2 = 0; for (int i = 0; i < 500; i++) if (pb2.admit(1)) a2++;
         ok(a2 == 100, "particle cap exact");
         // toast coalesce + cap
-        ClientExtrasSettings s4 = new ClientExtrasSettings();
+        ClientExtrasSettings s4 = new ClientExtrasSettings(); s4.extrasEnabled = true;
         s4.toastCoalesceMillis = 2000; s4.toastConcurrencyCap = 2; s4.sanitise();
         ToastQueuePolicy tq = new ToastQueuePolicy(s4);
         ok(tq.admit("a", 0, 0) == ToastQueuePolicy.Admission.SHOW, "toast show");
@@ -85,11 +85,11 @@ public final class CullingTests {
         ok(tq.admit("b", 2, 5000) == ToastQueuePolicy.Admission.DROP_FULL, "toast full");
         ok(tq.admit("a", 0, 5000) == ToastQueuePolicy.Admission.SHOW, "toast after window");
         // weather + spawn chunk
-        ClientExtrasSettings s5 = new ClientExtrasSettings(); s5.weatherDensityLevel = 2;
+        ClientExtrasSettings s5 = new ClientExtrasSettings(); s5.extrasEnabled = true; s5.weatherDensityLevel = 2;
         ok(WeatherDensityPolicy.scaledCount(s5, 1000) == 250, "weather quarter");
         ok(SpawnChunkPolicy.shouldKeepLoaded(new ClientExtrasSettings(), true, false, false),
            "spawn default keep");
-        ClientExtrasSettings s6 = new ClientExtrasSettings();
+        ClientExtrasSettings s6 = new ClientExtrasSettings(); s6.extrasEnabled = true;
         s6.keepSpawnChunksLoaded = false;
         ok(!SpawnChunkPolicy.shouldKeepLoaded(s6, true, false, false), "spawn opt-in unload");
         ok(SpawnChunkPolicy.shouldKeepLoaded(s6, true, true, false), "spawn players guard");

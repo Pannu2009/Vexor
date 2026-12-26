@@ -22,15 +22,15 @@ public final class VaultTest {
         System.out.println("VaultTest: all " + checks + " checks passed");
     }
 
-    private static StoredMesh payload(int vertexBytes, int indexBytes) {
-        return new StoredMesh(new byte[vertexBytes], new byte[indexBytes], vertexBytes / 4);
+    private static MeshPayload payload(int vertexBytes, int indexBytes) {
+        return new MeshPayload(new byte[vertexBytes], new byte[indexBytes], vertexBytes / 4);
     }
 
     private static void putGetEvict() {
         SectionVault vault = new SectionVault(1_000_000);
         SectionAddress at = new SectionAddress(3, 5, -2);
         check(vault.get(at).isEmpty(), "empty vault returns empty");
-        StoredMesh data = payload(400, 100);
+        MeshPayload data = payload(400, 100);
         vault.put(at, data);
         check(vault.get(at).orElseThrow().byteSize() == 500, "get returns stored payload size");
         check(vault.evict(at), "evict reports removal");

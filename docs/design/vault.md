@@ -4,7 +4,7 @@ Spec source: behaviour spec item 2 in the rebuild request + ARCHITECTURE.md
 (4×4×4 buckets, ledger from actual bytes). No Sodium/Majium code, names,
 constants, or layout consulted. Only `docs/OLD-NAME-LIST.txt` was checked for
 type-name collisions: `SectionVault`, `VaultBucket`, `SlotHandle`,
-`MemoryLedger`, `StoredMesh` — none present, no renames needed.
+`MemoryLedger`, `MeshPayload` — none present, no renames needed.
 
 ## Behaviour
 
@@ -26,7 +26,7 @@ sections simply re-bake later (fail-open, never an error).
   NOT enough for section coords, but bucket coords are section/4, under
   468,750, comfortably inside). Packing is validated and throws on
   out-of-range input rather than silently aliasing.
-- **`StoredMesh`** is an immutable holder of the actual byte arrays
+- **`MeshPayload`** is an immutable holder of the actual byte arrays
   (packed vertices, indices) plus quad count. It defensively copies on
   construction and never exposes its arrays for mutation. Its byte size is
   the sum of real array lengths — that is what the ledger counts.

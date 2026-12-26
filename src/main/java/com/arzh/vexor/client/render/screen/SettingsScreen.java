@@ -1,5 +1,7 @@
 package com.arzh.vexor.client.render.screen;
 
+import com.arzh.vexor.client.render.core.VexorSettings.QualityPreset;
+
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -43,6 +45,13 @@ public final class SettingsScreen extends Screen {
     private EditBox searchBox;
     private int scrollOffset;
     private boolean searching;
+    // Search text is kept outside the widget: init() runs again on
+    // every window resize and rebuilds widgets, and losing the query
+    // (while `searching` stayed true) showed every option with the
+    // category rail hidden.
+    private String searchText = "";
+    private final List<Button> presetButtons = new ArrayList<>();
+    private QualityPreset lastPresetClicked;
 
     /**
      * @param parent  screen to return to on close (may be null)
@@ -52,7 +61,9 @@ public final class SettingsScreen extends Screen {
     public SettingsScreen(Screen parent, SettingsAccess live, Runnable onApply) {
         super(Component.translatable("vexor.screen.title"));
         this.parent = parent;
-        this.live = live;
+        // A null live object would NPE on Apply; a defaults draft is
+        // the sane stand-in (edits then commit into the draft copy).
+        this.live = live != null ? live : new DraftSettings();
         this.onApply = onApply != null ? onApply : () -> {};
         this.draft = new DraftSettings(live);
         this.rail = new CategoryRail(OptionCatalog.categories());
@@ -65,27 +76,37 @@ public final class SettingsScreen extends Screen {
                 searchWidth, BUTTON_HEIGHT,
                 Component.translatable("vexor.screen.search"));
         searchBox.setHint(Component.translatable("vexor.screen.search"));
+        searchBox.setValue(searchText);
+        searching = !searchText.trim().isEmpty();
         searchBox.setResponder(text -> {
+            searchText = text;
             searching = !text.trim().isEmpty();
-            refreshRows();
+            scrollOffset = 0;
+            rebuildRows();
         });
         addRenderableWidget(searchBox);
 
         // Preset buttons in a row under the header, left-aligned.
         int presetY = MARGIN + BUTTON_HEIGHT + 8;
         int presetX = MARGIN;
+        presetButtons.clear();
         for (QualityPreset preset : QualityPreset.values()) {
             int buttonWidth = font.width(Component.translatable(preset.labelKey()).getString()) + 24;
-            addRenderableWidget(Button.builder(
+            Button presetButton = Button.builder(
                             Component.translatable(preset.labelKey()),
                             button -> {
                                 PresetDeck.apply(preset, draft);
-                                refreshRows();
+                                lastPresetClicked = preset;
+                                refreshPresetButtons();
+                                rebuildRows();
                             })
                     .bounds(presetX, presetY, buttonWidth, BUTTON_HEIGHT)
-                    .build());
+                    .build();
+            presetButtons.add(presetButton);
+            addRenderableWidget(presetButton);
             presetX += buttonWidth + 6;
         }
+        refreshPresetButtons();
 
         int footerY = height - MARGIN - BUTTON_HEIGHT;
         addRenderableWidget(Button.builder(
@@ -103,7 +124,19 @@ public final class SettingsScreen extends Screen {
                 .build());
 
         rail.place(MARGIN, HEADER_HEIGHT, RAIL_WIDTH);
-        refreshRows();
+        rebuildRows();
+    }
+
+    /**
+     * Grey out the last-clicked preset button so the screen shows
+     * which bundle the draft currently holds. Any manual row edit
+     * clears it (the draft is then a modified/custom bundle).
+     */
+    private void refreshPresetButtons() {
+        QualityPreset[] presets = QualityPreset.values();
+        for (int i = 0; i < presetButtons.size() && i < presets.length; i++) {
+            presetButtons.get(i).active = presets[i] != lastPresetClicked;
+        }
     }
 
     private void commit() {
@@ -111,10 +144,10 @@ public final class SettingsScreen extends Screen {
         onApply.run();
     }
 
-    private void refreshRows() {
+    private void rebuildRows() {
         rows.clear();
         List<OptionCatalog.Option> visible = searching
-                ? OptionCatalog.filterOptions(searchBox.getValue())
+                ? OptionCatalog.search(searchBox.getValue())
                 : OptionCatalog.inCategory(rail.selected().id());
         for (OptionCatalog.Option option : visible) {
             rows.add(new OptionRow(option, draft));
@@ -128,7 +161,9 @@ public final class SettingsScreen extends Screen {
     }
 
     private int rowsWidth() {
-        return width - rowsX() - MARGIN;
+        // Never negative on a narrow window; rows may clip, layout math
+        // (scissor, hit-testing) must not invert.
+        return Math.max(80, width - rowsX() - MARGIN);
     }
 
     private int rowsTop() {
@@ -180,12 +215,16 @@ public final class SettingsScreen extends Screen {
         }
         if (!searching && rail.click(mouseX, mouseY)) {
             scrollOffset = 0;
-            refreshRows();
+            rebuildRows();
             return true;
         }
         if (mouseY >= rowsTop() && mouseY < rowsTop() + rowsViewportHeight()) {
             for (OptionRow row : rows) {
                 if (row.click(mouseX, mouseY, button)) {
+                    if (lastPresetClicked != null) {
+                        lastPresetClicked = null;
+                        refreshPresetButtons();
+                    }
                     return true;
                 }
             }

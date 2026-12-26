@@ -73,6 +73,19 @@ public final class PerfSampler {
         lastFrameStart = now;
     }
 
+    /**
+     * Forget every recorded frame and disarm the wall clock. Callers
+     * must call this when sampling resumes after a gap (overlay toggled
+     * back on, world load): without it the first {@link #onFrame()}
+     * after the gap records the whole gap as one frame and poisons
+     * average/min FPS for a full window.
+     */
+    public void reset() {
+        head = 0;
+        count = 0;
+        lastFrameStart = -1L;
+    }
+
     /** Records an explicit frame duration (also the test entry point). */
     public void recordFrameDuration(long nanos) {
         if (nanos <= 0L) {
@@ -105,9 +118,14 @@ public final class PerfSampler {
             min = 1_000_000_000.0 / slowest;
         }
         double cpuFraction = cpuSource.processLoadFraction();
-        double cpuPercent = cpuFraction < 0.0 ? -1.0 : cpuFraction * 100.0;
+        // Unknown stays -1; a known load is clamped to 0..100 so a
+        // multi-core-normalisation quirk can never print e.g. 340%.
+        double cpuPercent = cpuFraction < 0.0 || Double.isNaN(cpuFraction)
+                ? -1.0 : Math.min(100.0, cpuFraction * 100.0);
         long[] ram = ramSource.usedAndMaxBytes();
-        return new Reading(current, average, min, cpuPercent, ram[0], ram[1]);
+        long ramUsed = ram != null && ram.length > 0 ? Math.max(0L, ram[0]) : 0L;
+        long ramMax = ram != null && ram.length > 1 ? Math.max(ramUsed, ram[1]) : ramUsed;
+        return new Reading(current, average, min, cpuPercent, ramUsed, ramMax);
     }
 
     private static double defaultCpuFraction() {

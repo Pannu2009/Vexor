@@ -67,9 +67,12 @@ public final class OptionCatalog {
         // Biome blend radius in blocks; 0 = hard borders, 7 = widest blend
         // the vanilla colour sampler supports.
         list.add(Option.stepped("biome_blend", "world", 0, 7, 1, 2));
+        // Defaults are the BALANCED bundle in every field, so a fresh
+        // install shows values a named preset actually produces
+        // (clouds flat / particles reduced, not volumetric / all).
         list.add(Option.choice("clouds", "world",
                 List.of("vexor.screen.choice.off", "vexor.screen.choice.flat",
-                        "vexor.screen.choice.volumetric"), 2));
+                        "vexor.screen.choice.volumetric"), 1));
         list.add(Option.toggle("fancy_leaves", "world", true));
 
         list.add(Option.toggle("smooth_lighting", "lighting", true));
@@ -80,7 +83,7 @@ public final class OptionCatalog {
 
         list.add(Option.choice("particles", "effects",
                 List.of("vexor.screen.choice.minimal", "vexor.screen.choice.reduced",
-                        "vexor.screen.choice.all"), 2));
+                        "vexor.screen.choice.all"), 1));
         list.add(Option.toggle("weather_effects", "effects", true));
         list.add(Option.toggle("vignette", "effects", true));
 
@@ -125,19 +128,37 @@ public final class OptionCatalog {
         return result;
     }
 
+    // Plain-English aliases so the words on the row label find the row:
+    // "performance overlay" / "fps" must find perf_overlay, whose id
+    // alone matches neither. Kept in the catalog (pure Java) instead of
+    // reading localised labels, so search stays testable off-game.
+    private static final java.util.Map<String, String> SEARCH_ALIASES = java.util.Map.of(
+            "perf_overlay", "performance overlay fps cpu ram frame rate",
+            "frame_cap", "fps limit frame rate cap",
+            "bake_workers", "meshing worker threads chunk building",
+            "fancy_leaves", "see through leaves transparent",
+            "gui_scale", "interface scale hud size",
+            "render_distance", "chunk distance view distance",
+            "simulation_distance", "tick distance entity distance",
+            "occlusion_culling", "hidden chunk culling");
+
     /**
      * Search across every category: case-insensitive substring over the
-     * option id (underscores read as spaces) so "render dist" and
-     * "render_distance" both match before localisation is involved.
+     * option id (underscores read as spaces), its category id, and its
+     * alias words, so "render dist", "render_distance" and
+     * "performance overlay" all match before localisation is involved.
      */
-    public static List<Option> filterOptions(String query) {
+    public static List<Option> search(String query) {
         String needle = query.trim().toLowerCase(Locale.ROOT).replace('_', ' ');
         if (needle.isEmpty()) {
             return OPTIONS;
         }
         List<Option> result = new ArrayList<>();
         for (Option option : OPTIONS) {
-            if (option.id().replace('_', ' ').contains(needle)) {
+            String haystack = option.id().replace('_', ' ') + " "
+                    + option.categoryId() + " "
+                    + SEARCH_ALIASES.getOrDefault(option.id(), "");
+            if (haystack.contains(needle)) {
                 result.add(option);
             }
         }

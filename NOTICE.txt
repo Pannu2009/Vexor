@@ -1,0 +1,10 @@
+DRAFT - NOT YET IN EFFECT. Prepared 2026-12-26 for Ajay Pannu's review.
+Requires his explicit approval before adoption, publication, or sharing.
+
+VEXOR - Copyright (c) 2026 Ajay Pannu (Arzh). All Rights Reserved.
+See LICENSE-VEXOR.txt (draft) for scope and terms.
+
+This jar contains only original VEXOR code (com.arzh.vexor) and original
+VEXOR assets (assets/vexor). No third-party code is bundled or nested.
+Minecraft, NeoForge, LWJGL and slf4j are runtime-provided under their
+own licences. Provenance records are not legal clearance.

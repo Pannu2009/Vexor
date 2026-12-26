@@ -65,7 +65,7 @@ public final class SectionVault {
      *
      * @return handle to the stored slot, for later staleness checks
      */
-    public SlotHandle put(SectionAddress address, StoredMesh payload) {
+    public SlotHandle put(SectionAddress address, MeshPayload payload) {
         Objects.requireNonNull(address, "address");
         Objects.requireNonNull(payload, "payload");
         long key = keyFor(address);
@@ -78,7 +78,7 @@ public final class SectionVault {
                 buckets.put(key, bucket);
                 ledger.bucketCreated();
             }
-            StoredMesh previous = bucket.store(slot, payload);
+            MeshPayload previous = bucket.store(slot, payload);
             if (previous == null) {
                 ledger.payloadAdded(payload.byteSize());
             } else {
@@ -94,7 +94,7 @@ public final class SectionVault {
     }
 
     /** Payload for a section, if present. Records an LRU touch on hit. */
-    public Optional<StoredMesh> get(SectionAddress address) {
+    public Optional<MeshPayload> get(SectionAddress address) {
         Objects.requireNonNull(address, "address");
         long key = keyFor(address);
         int slot = VaultBucket.slotIndex(address.sx(), address.sy(), address.sz());
@@ -104,7 +104,7 @@ public final class SectionVault {
             if (bucket == null) {
                 return Optional.empty();
             }
-            StoredMesh payload = bucket.slot(slot);
+            MeshPayload payload = bucket.slot(slot);
             if (payload == null) {
                 return Optional.empty();
             }
@@ -126,7 +126,7 @@ public final class SectionVault {
             if (bucket == null) {
                 return false;
             }
-            StoredMesh previous = bucket.store(slot, null);
+            MeshPayload previous = bucket.store(slot, null);
             if (previous == null) {
                 return false;
             }
@@ -222,7 +222,7 @@ public final class SectionVault {
         while (ledger.payloadBytes() > byteBudget) {
             VaultBucket victim = null;
             for (VaultBucket bucket : buckets.values()) {
-                if (bucket.bucketKey() == exemptKey || bucket.isPinned()) {
+                if (bucket.key() == exemptKey || bucket.isPinned()) {
                     continue;
                 }
                 if (victim == null || bucket.lastTouchTick() < victim.lastTouchTick()) {
@@ -237,9 +237,9 @@ public final class SectionVault {
     }
 
     private void removeBucket(VaultBucket bucket) {
-        buckets.remove(bucket.bucketKey());
+        buckets.remove(bucket.key());
         for (int i = 0; i < VaultBucket.SLOT_COUNT; i++) {
-            StoredMesh payload = bucket.slot(i);
+            MeshPayload payload = bucket.slot(i);
             if (payload != null) {
                 ledger.payloadRemoved(payload.byteSize());
             }

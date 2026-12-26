@@ -10,7 +10,7 @@ public sealed interface BakeOutcome {
 
     SectionRef section();
 
-    record Meshed(SectionRef section, MeshPayload payload) implements BakeOutcome {
+    record Meshed(SectionRef section, BakePayload payload) implements BakeOutcome {
     }
 
     record Cancelled(SectionRef section) implements BakeOutcome {

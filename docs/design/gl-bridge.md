@@ -70,7 +70,7 @@ arena easily exceeds 65,535 vertices.
 | 2 | uv f32×2 @8 | `glVertexAttribPointer(GL_FLOAT)` | plain floats |
 | 3 | colour u8×4 @16 | Pointer `GL_UNSIGNED_BYTE`, normalised | shader reads `vec4` 0..1; R is lowest byte in memory, matching attribute byte order on little-endian hosts (layout assumption already documented) |
 | 4 | light u16×2 @20 | IPointer `GL_UNSIGNED_SHORT` | shader reads `uvec2` levels 0..15 |
-| 5 | normal i8×3 @24 | Pointer `GL_BYTE`, normalised | GL maps −128..127 → −1..1; encoder clamps to ±127, so decoded magnitude is ≤127 (GL signed-normalised, matches encoder) ≈ 0.992 — a documented 0.8% scale difference vs the CPU decoder's /127, invisible for directional shading, noted in GAPS |
+| 5 | normal i8×3 @24 | Pointer `GL_BYTE`, normalised | GL maps −128..127 → −1..1; encoder clamps to ±127, so decoded magnitude is ≤127/128 ≈ 0.992 — a documented 0.8% scale difference vs the CPU decoder's /127, invisible for directional shading, noted in GAPS |
 | 6 | material u8 @27 | IPointer `GL_UNSIGNED_BYTE` | shader reads `uint` |
 
 Reserved u32 @28 is not bound.
@@ -122,7 +122,7 @@ documented, not enforced.
   compile-checked against LWJGL 3.3.3 core jar only.
 - Shader wiring into Minecraft's shader system, atlas texture creation,
   and who calls the loop per frame are platform/pipeline parts, not this one.
-- Normal attribute scale 127 (GL signed-normalised, matches encoder) vs CPU /127 (above).
+- Normal attribute scale 127/128 vs CPU /127 (above).
 - Single terrain arena buffer; multi-arena/bucket buffers would need a
   VAO-per-buffer or rebind-per-section policy.
 - No instancing/indirect draws; one draw call per section entry.

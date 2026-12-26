@@ -1,18 +1,30 @@
 package com.arzh.vexor.client.render.core;
 
 /**
- * User-facing renderer options. Plain mutable value holder; persistence is
- * platform.SettingsStore's job, UI is screen module's job.
+ * Derived renderer view of the one config schema
+ * ({@code host.settings.UnifiedSettings}), kept for renderer consumers
+ * that read plain fields. This class is NOT a second settings model:
+ * nothing persists it, the screen never edits it, and the host refreshes
+ * it from the schema ({@code UnifiedSettings.applyTo}). Edit the schema.
  *
  * <p>Defaults chosen for a mid-range machine: render distance 12 sections
  * (192 blocks, inside vanilla's usual 2..32 chunk range), sight budget
  * sized to cover a 12-section radius sphere (~7,200 sections) with headroom.
+ *
+ * <p>The {@link QualityPreset} enum nested here is the ONE preset enum in
+ * the tree (Fastest / Balanced / Best Video); the duplicate screen enum
+ * from the unified overlay was skipped at merge and must not return.
  */
 public final class VexorSettings {
 
     /** Presets named in the behaviour spec. */
     public enum QualityPreset {
-        FASTEST, BALANCED, BEST_VIDEO
+        FASTEST("vexor.screen.preset.fastest"),
+        BALANCED("vexor.screen.preset.balanced"),
+        BEST_VIDEO("vexor.screen.preset.best_video");
+        private final String labelKey;
+        QualityPreset(String labelKey) { this.labelKey = labelKey; }
+        public String labelKey() { return labelKey; }
     }
 
     /** Master switch; when false the caller renders vanilla (fail-open). */
@@ -38,18 +50,34 @@ public final class VexorSettings {
 
     public QualityPreset preset = QualityPreset.BALANCED;
 
+    public static int derivedSightVisitCap(int radiusSections) {
+        int r = clamp(radiusSections, 2, 32);
+        double sphere = 4.0 / 3.0 * Math.PI * r * r * r;
+        long wanted = (long) Math.ceil(sphere * 1.5);
+        long cap = 256;
+        while (cap < wanted) {
+            cap <<= 1;
+        }
+        return (int) Math.min(cap, 262144);
+    }
+
     /**
-     * Apply a preset's values. Numbers derived from the render-distance
-     * sphere volume (4/3*pi*r^3 sections) so the sight cap always covers
-     * the requested radius: r=8 -> ~2,145 sections, cap 4,096;
-     * r=12 -> ~7,238, cap 16,384; r=20 -> ~33,510, cap 65,536.
+     * Apply a preset's renderer values. Kept consistent with the schema
+     * bundle ({@code UnifiedSettings.applyPreset}) so the two can never
+     * disagree: FASTEST is r=6 (reconciled in favour of the screen
+     * bundle; the old r=8 here was the divergence), sight caps derived
+     * from the render-distance sphere volume (4/3*pi*r^3 sections, 1.5x
+     * headroom, power of two): r=6 -> cap 2,048; r=12 -> 16,384;
+     * r=20 -> 65,536. Prefer applying presets on the schema, which also
+     * sets the screen-visible fields this view does not carry.
      */
     public void applyPreset(QualityPreset p) {
+        if (p == null) p = QualityPreset.BALANCED;
         this.preset = p;
         switch (p) {
             case FASTEST -> {
-                renderDistanceSections = 8;
-                sightVisitCap = 4096;
+                renderDistanceSections = 6;
+                sightVisitCap = 2048;
                 smoothLighting = false;
                 resortTranslucent = false;
             }

@@ -61,7 +61,7 @@ public final class BakeTest {
             meshCalls.incrementAndGet();
             mesherEntered.countDown();
             releaseMesher.await(5, TimeUnit.SECONDS);
-            return MeshPayload.empty();
+            return BakePayload.empty();
         };
         ConcurrentLinkedQueue<BakeOutcome> outcomes = new ConcurrentLinkedQueue<>();
         try (BakeCrew crew = new BakeCrew(new BakeQueue(16), blocking, 1)) {
@@ -101,7 +101,7 @@ public final class BakeTest {
                 "max-border expansion goes positive");
         // Signal enqueues through a crew queue (not started: inspect queue).
         BakeCrew crew = new BakeCrew(new BakeQueue(64),
-                snap -> MeshPayload.empty(), 1);
+                snap -> BakePayload.empty(), 1);
         List<BakeTicket> tickets = NeighborSignal.signal(crew, 0, 8, 8,
                 new SectionRef(0, 0, 0), BakeTest::snapshot, o -> { });
         check(tickets.size() == 2 && crew.queue().size() == 2,
@@ -115,7 +115,7 @@ public final class BakeTest {
             if (calls.incrementAndGet() == 1) {
                 throw new IllegalStateException("boom");
             }
-            return new MeshPayload(new byte[]{1, 2, 3}, 1);
+            return new BakePayload(new byte[]{1, 2, 3}, 1);
         };
         ConcurrentLinkedQueue<BakeOutcome> outcomes = new ConcurrentLinkedQueue<>();
         CountDownLatch both = new CountDownLatch(2);

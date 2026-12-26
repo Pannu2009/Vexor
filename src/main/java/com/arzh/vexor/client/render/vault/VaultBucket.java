@@ -38,7 +38,7 @@ public final class VaultBucket {
     private static final int KEY_AXIS_MAX = (1 << (KEY_AXIS_BITS - 1)) - 1;
 
     private final long key;
-    private final StoredMesh[] slots = new StoredMesh[SLOT_COUNT];
+    private final MeshPayload[] slots = new MeshPayload[SLOT_COUNT];
     private final long[] generations = new long[SLOT_COUNT];
     private final AtomicLong lastTouchTick = new AtomicLong();
     private final AtomicInteger pinCount = new AtomicInteger();
@@ -48,7 +48,7 @@ public final class VaultBucket {
         this.key = key;
     }
 
-    public long bucketKey() {
+    public long key() {
         return key;
     }
 
@@ -84,7 +84,7 @@ public final class VaultBucket {
 
     // --- slot access; caller (SectionVault) holds the vault lock ---
 
-    StoredMesh slot(int index) {
+    MeshPayload slot(int index) {
         return slots[index];
     }
 
@@ -93,8 +93,8 @@ public final class VaultBucket {
     }
 
     /** Stores payload, bumps generation, returns the previous payload. */
-    StoredMesh store(int index, StoredMesh payload) {
-        StoredMesh previous = slots[index];
+    MeshPayload store(int index, MeshPayload payload) {
+        MeshPayload previous = slots[index];
         slots[index] = payload;
         generations[index]++;
         if (previous == null && payload != null) {
@@ -112,7 +112,7 @@ public final class VaultBucket {
     /** Sum of real payload bytes currently in this bucket. */
     long totalBytes() {
         long sum = 0;
-        for (StoredMesh payload : slots) {
+        for (MeshPayload payload : slots) {
             if (payload != null) {
                 sum += payload.byteSize();
             }

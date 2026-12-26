@@ -82,6 +82,7 @@ public final class BakeQueue {
                 existing.snapshotSupplier = snapshotSupplier;
                 existing.sequence = nextSequence++;
                 heap.add(existing);
+                existing.ticket.addListener(listener);
                 return Optional.of(existing.ticket);
             }
             if (heap.size() >= capacity) {

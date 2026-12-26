@@ -6,7 +6,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * Running account of what the vault actually holds.
  *
  * <p>Every figure is fed from real allocations: payload byte sizes are sums
- * of array lengths (see {@link StoredMesh#byteSize()}), counts change only
+ * of array lengths (see {@link MeshPayload#byteSize()}), counts change only
  * on put/replace/evict. There are no estimated per-section constants.
  * Counters are atomic so the perf overlay can read them lock-free while bake
  * workers write.

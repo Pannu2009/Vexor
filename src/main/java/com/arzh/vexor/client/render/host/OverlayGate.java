@@ -7,8 +7,11 @@ import java.util.Optional;
 
 /**
  * Perf-overlay wiring logic: who samples, and when a reading may be shown.
- * The overlay toggle comes from the one config system
- * ({@code perf_overlay} catalog option, mirrored into VexorSettings).
+ * The overlay toggle comes from the one config schema
+ * ({@code UnifiedSettings.perfOverlay}, via the HostConfig shim).
+ * Note: {@code host.settings.OverlayHook} is the same idea bound
+ * directly to the schema and used by the platform entrypoint; keep
+ * exactly one of the two when wiring the overlay for real.
  * Sampling only happens while enabled, so a disabled overlay costs one
  * boolean check per frame. Rendering the box stays in screen/PerfOverlay.
  */
@@ -23,7 +26,7 @@ public final class OverlayGate {
     }
 
     public boolean enabled() {
-        return config.renderer().perfOverlay;
+        return config.settings().perfOverlay;
     }
 
     /**

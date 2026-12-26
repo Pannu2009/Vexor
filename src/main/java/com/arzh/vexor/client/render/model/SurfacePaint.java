@@ -101,7 +101,7 @@ public final class SurfacePaint {
         return shade;
     }
 
-    public boolean selfLit() {
+    public boolean emissive() {
         return emissive;
     }
 
@@ -114,7 +114,7 @@ public final class SurfacePaint {
     }
 
     /** Packs this paint into the bit layout documented on the class. */
-    public long packToLong() {
+    public long pack() {
         int kindOrdinal = kind.ordinal();
         if (kindOrdinal >= (1 << KIND_BITS)) {
             throw new IllegalStateException(
@@ -130,7 +130,7 @@ public final class SurfacePaint {
         return packed;
     }
 
-    /** Inverse of {@link #packToLong()}. Reserved bits must be zero. */
+    /** Inverse of {@link #pack()}. Reserved bits must be zero. */
     public static SurfacePaint unpack(long packed) {
         long knownMask = (1L << (ALPHA_SHIFT + ALPHA_BITS)) - 1;
         if ((packed & ~knownMask) != 0) {

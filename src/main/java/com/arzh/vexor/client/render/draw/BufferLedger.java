@@ -72,23 +72,17 @@ public final class BufferLedger {
     }
 
     public void recordVertexCapacity(int capacityBytes) {
-        if (capacityBytes < 0) {
-            throw new IllegalArgumentException("capacityBytes must be >= 0");
-        }
+        if (capacityBytes < 0) throw new IllegalArgumentException("capacityBytes must be >= 0");
         this.vertexCapacityBytes = capacityBytes;
     }
 
     public void recordIndexCapacity(int capacityQuads) {
-        if (capacityQuads < 0) {
-            throw new IllegalArgumentException("capacityQuads must be >= 0");
-        }
+        if (capacityQuads < 0) throw new IllegalArgumentException("capacityQuads must be >= 0");
         this.indexCapacityQuads = capacityQuads;
     }
 
     public void recordUpload(int byteCount, boolean orphaned) {
-        if (byteCount < 0) {
-            throw new IllegalArgumentException("byteCount must be >= 0");
-        }
+        if (byteCount < 0) throw new IllegalArgumentException("byteCount must be >= 0");
         uploadCalls++;
         bytesUploaded += byteCount;
         if (orphaned) {
@@ -101,9 +95,7 @@ public final class BufferLedger {
     }
 
     public void recordDraw(int quadCount) {
-        if (quadCount < 0) {
-            throw new IllegalArgumentException("quadCount must be >= 0");
-        }
+        if (quadCount < 0) throw new IllegalArgumentException("quadCount must be >= 0");
         drawCalls++;
         quadsDrawn += quadCount;
     }
@@ -117,7 +109,7 @@ public final class BufferLedger {
     }
 
     public int indexCapacityBytes() {
-        return Math.multiplyExact(indexCapacityQuads, INDICES_PER_QUAD * INDEX_BYTES);
+        return indexCapacityQuads * INDICES_PER_QUAD * INDEX_BYTES;
     }
 
     public long uploadCalls() {

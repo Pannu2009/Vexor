@@ -1,172 +1,152 @@
 package com.arzh.vexor.client.render.host;
 
 import com.arzh.vexor.client.render.core.VexorSettings;
-import com.arzh.vexor.client.render.screen.OptionCatalog;
-import com.arzh.vexor.client.render.screen.QualityPreset;
+import com.arzh.vexor.client.render.core.VexorSettings.QualityPreset;
+import com.arzh.vexor.client.render.host.settings.FeatureArea;
+import com.arzh.vexor.client.render.host.settings.ScreenAdapter;
+import com.arzh.vexor.client.render.host.settings.UnifiedSettings;
 
-import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
 /**
- * The one VEXOR config document: renderer settings, every catalog option
- * value, and the gameplay-throttle switches, in a single schema owned here.
+ * Compatibility shim over the one config schema ({@link UnifiedSettings}).
  *
- * <p>Throttle switches are opt-in and default off. They live outside the
- * option catalog on purpose: presets write catalog ids only, so no preset
- * can ever enable a gameplay-changing throttle (enforced again in
- * {@link SettingsBinding#applyPreset}).
+ * <p>Lane-1 merge resolution: the tree had two rival config stacks —
+ * this class (catalog maps + embedded {@code VexorSettings} + throttles,
+ * persisted by {@code ConfigStore}) and {@code host.settings}
+ * ({@code UnifiedSettings} + {@code SettingsStore} + {@code ScreenAdapter},
+ * the stack the platform entrypoint actually uses). Two stacks meant two
+ * preset bundles, two defaults, two files. This shim keeps the public
+ * API existing host callers use ({@code RenderPipeline}, {@code
+ * OverlayGate}, tests) but holds NO settings state of its own: every
+ * value lives in the wrapped {@link UnifiedSettings}. New code should
+ * use {@code UnifiedSettings} directly; this class can be deleted once
+ * its callers migrate.
+ *
+ * <p>What the old stack contributed and is preserved here: gameplay
+ * throttles are opt-in, default off, and presets can never enable them
+ * (now structural — throttles are {@link FeatureArea} gates and
+ * {@code applyPreset} never touches gates).
+ *
+ * <p>API change forced by the merge: {@link #preset()} now returns the
+ * one surviving preset enum, {@code VexorSettings.QualityPreset}. The
+ * {@code screen.QualityPreset} this class used to import was a duplicate
+ * skipped during the unified overlay, so the old signature could not
+ * compile in the merged tree at all.
  */
 public final class HostConfig {
 
-    public static final int SCHEMA_VERSION = 1;
+    /** Kept for source compatibility; the file format version now lives
+     *  in {@code SettingsStore} (written as {@code version=2}). */
+    public static final int SCHEMA_VERSION = 2;
 
-    private final VexorSettings renderer = new VexorSettings();
-    private final Map<String, Boolean> toggles = new LinkedHashMap<>();
-    private final Map<String, Integer> stepped = new LinkedHashMap<>();
-    private final Map<String, Integer> choices = new LinkedHashMap<>();
-    private final Map<String, String> unknownKeys = new LinkedHashMap<>();
-
-    // Gameplay-changing throttles: opt-in, default off, never in presets.
-    private boolean throttleEntityTicks;
-    private boolean throttleBlockEntityTicks;
-    private boolean skipDistantEntityRender;
-
-    private QualityPreset preset = QualityPreset.BALANCED;
+    private final UnifiedSettings settings;
+    private final ScreenAdapter catalogAccess;
+    private final VexorSettings rendererView = new VexorSettings();
 
     public HostConfig() {
-        for (OptionCatalog.Option option : OptionCatalog.all()) {
-            switch (option.kind()) {
-                case TOGGLE -> toggles.put(option.id(), option.defaultToggle());
-                case STEPPED -> stepped.put(option.id(), option.defaultStepped());
-                case CHOICE -> choices.put(option.id(), option.defaultChoice());
-            }
-        }
-        syncRendererFromCatalog();
+        this(new UnifiedSettings());
     }
 
+    public HostConfig(UnifiedSettings settings) {
+        this.settings = Objects.requireNonNull(settings, "settings");
+        this.catalogAccess = new ScreenAdapter(settings);
+    }
+
+    /** The one schema behind this shim. */
+    public UnifiedSettings settings() {
+        return settings;
+    }
+
+    /** Catalog-id access over the schema (screen contract). */
+    ScreenAdapter catalogAccess() {
+        return catalogAccess;
+    }
+
+    /**
+     * Derived renderer view, refreshed from the schema on every call so
+     * it can never drift from it. Callers must not treat writes to the
+     * returned object as config edits; edit {@link #settings()} instead.
+     */
     public VexorSettings renderer() {
-        return renderer;
+        settings.applyTo(rendererView);
+        return rendererView;
     }
 
     public QualityPreset preset() {
-        return preset;
+        return settings.preset;
     }
 
     void setPreset(QualityPreset preset) {
-        this.preset = Objects.requireNonNull(preset, "preset");
-        renderer.preset = switch (preset) {
-            case FASTEST -> VexorSettings.QualityPreset.FASTEST;
-            case BALANCED -> VexorSettings.QualityPreset.BALANCED;
-            case BEST_VIDEO -> VexorSettings.QualityPreset.BEST_VIDEO;
-        };
+        settings.preset = Objects.requireNonNull(preset, "preset");
+        settings.refreshPresetLabel();
     }
 
+    // Gameplay throttles: opt-in, default off, never in presets.
+    // Backed by FeatureArea gates in the one schema.
+
     public boolean throttleEntityTicks() {
-        return throttleEntityTicks;
+        return settings.throttleEntityTicks();
     }
 
     public boolean throttleBlockEntityTicks() {
-        return throttleBlockEntityTicks;
+        return settings.throttleBlockEntityTicks();
     }
 
     public boolean skipDistantEntityRender() {
-        return skipDistantEntityRender;
+        return settings.skipDistantEntityRender();
     }
 
     public void setThrottleEntityTicks(boolean value) {
-        throttleEntityTicks = value;
+        settings.setGate(FeatureArea.ENTITY_TICK_SKIP, value);
     }
 
     public void setThrottleBlockEntityTicks(boolean value) {
-        throttleBlockEntityTicks = value;
+        settings.setGate(FeatureArea.BLOCK_ENTITY_TICK_SKIP, value);
     }
 
     public void setSkipDistantEntityRender(boolean value) {
-        skipDistantEntityRender = value;
+        settings.setGate(FeatureArea.ENTITY_DISTANCE_CAP, value);
     }
 
     /** Snapshot of throttle switches, for preset-safety assertions. */
     public boolean[] throttleSnapshot() {
-        return new boolean[]{throttleEntityTicks, throttleBlockEntityTicks,
-                skipDistantEntityRender};
+        return new boolean[]{throttleEntityTicks(), throttleBlockEntityTicks(),
+                skipDistantEntityRender()};
     }
 
     boolean toggle(String id) {
-        return toggles.getOrDefault(id, false);
+        return catalogAccess.getToggle(id);
     }
 
     void putToggle(String id, boolean value) {
-        if (toggles.containsKey(id)) {
-            toggles.put(id, value);
-            syncRendererFromCatalog();
-        }
+        catalogAccess.setToggle(id, value);
     }
 
     int steppedValue(String id) {
-        return stepped.getOrDefault(id, 0);
+        return catalogAccess.getStepped(id);
     }
 
     void putStepped(String id, int value) {
-        OptionCatalog.Option option = OptionCatalog.byId(id);
-        if (option != null && option.kind() == OptionCatalog.Kind.STEPPED) {
-            int clamped = Math.max(option.min(), Math.min(option.max(), value));
-            stepped.put(id, clamped);
-            syncRendererFromCatalog();
-        }
+        catalogAccess.setStepped(id, value);
     }
 
     int choice(String id) {
-        return choices.getOrDefault(id, 0);
+        return catalogAccess.getChoice(id);
     }
 
     void putChoice(String id, int value) {
-        OptionCatalog.Option option = OptionCatalog.byId(id);
-        if (option != null && option.kind() == OptionCatalog.Kind.CHOICE) {
-            int clamped = Math.max(0, Math.min(option.choices().size() - 1, value));
-            choices.put(id, clamped);
-        }
+        catalogAccess.setChoice(id, value);
     }
 
-    Map<String, Boolean> toggles() {
-        return toggles;
-    }
-
-    Map<String, Integer> stepped() {
-        return stepped;
-    }
-
-    Map<String, Integer> choices() {
-        return choices;
-    }
-
+    /** Unknown config keys, preserved across load/save by the store. */
     Map<String, String> unknownKeys() {
-        return unknownKeys;
-    }
-
-    /** Catalog values that mirror renderer fields stay in lock-step. */
-    private void syncRendererFromCatalog() {
-        renderer.renderDistanceSections = steppedValue("render_distance");
-        renderer.smoothLighting = toggle("smooth_lighting");
-        renderer.perfOverlay = toggle("perf_overlay");
-        renderer.bakeThreads = steppedValue("bake_workers");
-        renderer.sanitise();
+        return settings.unknownKeys;
     }
 
     /** Clamp everything after a load; never throws. */
     public void sanitise() {
-        for (OptionCatalog.Option option : OptionCatalog.all()) {
-            switch (option.kind()) {
-                case TOGGLE -> toggles.putIfAbsent(option.id(), option.defaultToggle());
-                case STEPPED -> putStepped(option.id(),
-                        stepped.getOrDefault(option.id(), option.defaultStepped()));
-                case CHOICE -> putChoice(option.id(),
-                        choices.getOrDefault(option.id(), option.defaultChoice()));
-            }
-        }
-        if (preset == null) {
-            preset = QualityPreset.BALANCED;
-        }
-        syncRendererFromCatalog();
+        settings.sanitise();
     }
 }

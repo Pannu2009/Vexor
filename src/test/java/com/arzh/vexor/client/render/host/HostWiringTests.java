@@ -1,7 +1,7 @@
 package com.arzh.vexor.client.render.host;
 
 import com.arzh.vexor.client.render.bake.BakeCrew;
-import com.arzh.vexor.client.render.bake.MeshPayload;
+import com.arzh.vexor.client.render.bake.BakePayload;
 import com.arzh.vexor.client.render.bake.SectionRef;
 import com.arzh.vexor.client.render.bake.SectionSnapshot;
 import com.arzh.vexor.client.render.core.SectionAddress;
@@ -14,7 +14,7 @@ import com.arzh.vexor.client.render.draw.GlFailureGate;
 import com.arzh.vexor.client.render.draw.TerrainDrawLoop;
 import com.arzh.vexor.client.render.draw.TerrainGlPort;
 import com.arzh.vexor.client.render.screen.PerfSampler;
-import com.arzh.vexor.client.render.screen.QualityPreset;
+import com.arzh.vexor.client.render.core.VexorSettings.QualityPreset;
 import com.arzh.vexor.client.render.sight.FrustumPlanes;
 import com.arzh.vexor.client.render.sight.PortalMask;
 import com.arzh.vexor.client.render.vault.SectionVault;
@@ -188,7 +188,7 @@ public final class HostWiringTests {
         }
         binding.applyPreset(QualityPreset.FASTEST);
         check(binding.getStepped("render_distance") == 6, "fastest render distance");
-        check(config.renderer().sightVisitCap == 4096, "fastest sight cap");
+        check(config.renderer().sightVisitCap == 2048, "fastest sight cap");
         config.setThrottleEntityTicks(true);
         binding.applyPreset(QualityPreset.BEST_VIDEO);
         check(config.throttleEntityTicks(),
@@ -217,7 +217,7 @@ public final class HostWiringTests {
         SettingsBinding binding = new SettingsBinding(config);
         binding.setStepped("render_distance", 2);
         BakeCrew crew = new BakeCrew(snapshot ->
-                new MeshPayload(new byte[128], 1));
+                new BakePayload(new byte[128], 1));
         crew.start();
         FakePort port = new FakePort();
         FakeBridge bridge = new FakeBridge();
@@ -258,13 +258,13 @@ public final class HostWiringTests {
 
         // Renderer disabled: fail-open, no draw calls.
         int drawnBefore = port.drawn.size();
-        config.renderer().rendererEnabled = false;
+        config.settings().enabled = false; // lane 1: edit the one schema, renderer() is a view
         RenderPipeline.FrameResult disabled =
                 pipeline.frame(camera, hugeFrustum(), frame());
         check(disabled.outcome() == TerrainDrawLoop.DrawOutcome.FELL_BACK,
                 "disabled renderer falls back");
         check(port.drawn.size() == drawnBefore, "disabled renderer draws nothing");
-        config.renderer().rendererEnabled = true;
+        config.settings().enabled = true;
 
         // GL failure: gate trips, fallback reported, no throw.
         port.fail = true;

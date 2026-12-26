@@ -1,5 +1,7 @@
 package com.arzh.vexor.client.render.screen;
 
+import com.arzh.vexor.client.render.core.VexorSettings;
+
 import java.util.HashMap;
 import java.util.Map;
 
@@ -17,8 +19,17 @@ public final class DraftSettings implements SettingsAccess {
     private final Map<String, Integer> stepped = new HashMap<>();
     private final Map<String, Integer> choices = new HashMap<>();
 
+    // Renderer-only ids with no catalog row. They ride through the
+    // draft so a preset applied on screen commits its full bundle
+    // (resort + sight cap) and Apply cannot clobber the master switch.
+    private static final String[] EXTRA_TOGGLES = {"renderer_enabled", "resort_translucent"};
+    private static final String[] EXTRA_STEPPED = {"sight_visit_cap"};
+
     /** Draft seeded with catalog defaults only. */
     public DraftSettings() {
+        toggles.put("renderer_enabled", true);
+        toggles.put("resort_translucent", true);
+        stepped.put("sight_visit_cap", VexorSettings.derivedSightVisitCap(12));
         for (OptionCatalog.Option option : OptionCatalog.all()) {
             switch (option.kind()) {
                 case TOGGLE -> toggles.put(option.id(), option.defaultToggle());
@@ -32,11 +43,17 @@ public final class DraftSettings implements SettingsAccess {
     public DraftSettings(SettingsAccess live) {
         this();
         if (live != null) {
-            adoptValuesFrom(live);
+            copyFrom(live);
         }
     }
 
-    public void adoptValuesFrom(SettingsAccess source) {
+    public void copyFrom(SettingsAccess source) {
+        for (String id : EXTRA_TOGGLES) {
+            toggles.put(id, source.getToggle(id));
+        }
+        for (String id : EXTRA_STEPPED) {
+            stepped.put(id, source.getStepped(id));
+        }
         for (OptionCatalog.Option option : OptionCatalog.all()) {
             switch (option.kind()) {
                 case TOGGLE -> toggles.put(option.id(), source.getToggle(option.id()));
@@ -48,6 +65,12 @@ public final class DraftSettings implements SettingsAccess {
 
     /** Writes every draft value into the target (the Apply action). */
     public void commitTo(SettingsAccess target) {
+        for (String id : EXTRA_TOGGLES) {
+            target.setToggle(id, getToggle(id));
+        }
+        for (String id : EXTRA_STEPPED) {
+            target.setStepped(id, getStepped(id));
+        }
         for (OptionCatalog.Option option : OptionCatalog.all()) {
             switch (option.kind()) {
                 case TOGGLE -> target.setToggle(option.id(), getToggle(option.id()));

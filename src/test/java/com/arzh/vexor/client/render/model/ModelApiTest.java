@@ -46,7 +46,7 @@ public final class ModelApiTest {
         check(bridge.registeredIds().equals(java.util.Set.of("vexor:test_cube")), "id snapshot");
 
         QuadSink.Collecting sink = new QuadSink.Collecting();
-        bridge.submitQuadsTo("vexor:test_cube", sink);
+        bridge.emit("vexor:test_cube", sink);
         check(sink.size() == 2, "two quads emitted, got " + sink.size());
         QuadView first = sink.quads().get(0);
         check(first.x(2) == 1f && first.y(2) == 1f && first.z(2) == 1f, "corner 2 position");
@@ -59,7 +59,7 @@ public final class ModelApiTest {
         expectThrows(IllegalStateException.class,
                 () -> bridge.register("vexor:test_cube", s -> { }), "duplicate registration");
         expectThrows(IllegalArgumentException.class,
-                () -> bridge.submitQuadsTo("vexor:missing", sink), "unknown id emit");
+                () -> bridge.emit("vexor:missing", sink), "unknown id emit");
         expectThrows(IllegalArgumentException.class,
                 () -> bridge.register("NoNamespace", s -> { }), "bad id rejected");
         expectThrows(IllegalArgumentException.class,
@@ -74,10 +74,10 @@ public final class ModelApiTest {
                         .withEmissive(true)
                         .withTintSlot(3)
                         .withAlphaCutoff(0.5f);
-                SurfacePaint restored = SurfacePaint.unpack(paint.packToLong());
+                SurfacePaint restored = SurfacePaint.unpack(paint.pack());
                 check(restored.kind() == kind, "round-trip kind " + kind);
                 check(restored.shade() == shade, "round-trip shade " + shade);
-                check(restored.selfLit(), "round-trip emissive");
+                check(restored.emissive(), "round-trip emissive");
                 check(restored.tintSlot() == 3, "round-trip tint slot");
                 // 0.5 quantises to 128/255 in 8 bits.
                 check(Math.abs(restored.alphaCutoff() - 128f / 255f) < 1e-6f,
@@ -85,7 +85,7 @@ public final class ModelApiTest {
             }
         }
         SurfacePaint plain = SurfacePaint.of(SurfaceKind.OPAQUE);
-        check(SurfacePaint.unpack(plain.packToLong()).equals(plain), "plain paint exact round-trip");
+        check(SurfacePaint.unpack(plain.pack()).equals(plain), "plain paint exact round-trip");
         check(plain.tintSlot() == SurfacePaint.NO_TINT, "default no tint");
 
         expectThrows(IllegalArgumentException.class,

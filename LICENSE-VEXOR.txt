@@ -1,0 +1,54 @@
+DRAFT — NOT YET IN EFFECT. This draft was prepared 2026-12-26 for review.
+It requires Ajay Pannu's explicit approval before it is adopted, published,
+or shared with anyone. Until then it grants nothing and changes nothing.
+
+======================================================================
+VEXOR — All Rights Reserved
+Copyright (c) 2026 Ajay Pannu (Arzh)
+======================================================================
+
+1. Scope
+   This notice applies ONLY to new, original VEXOR code authored for
+   this project (the VEXOR renderer module and host layer under
+   com.arzh.vexor, and accompanying original documentation, shaders,
+   and assets created for VEXOR). It does not apply to, and makes no
+   claim over, any third-party or upstream code, assets, names, or
+   documentation, whether or not such material is present elsewhere
+   in a larger tree that also contains VEXOR code.
+
+2. All rights reserved; viewing only
+   All rights in the in-scope VEXOR code are reserved by the copyright
+   holder. You may view and read the code for personal evaluation.
+   No other right is granted: without prior written permission from
+   Ajay Pannu (Arzh), you may not copy, modify, distribute, publish,
+   sublicense, sell, or create derivative works from the in-scope
+   code, in whole or in part, and you may not use it in any product
+   or service.
+
+3. Third-party material and notices preserved
+   Third-party and upstream components remain under their own licences
+   and copyrights. All third-party copyright notices, licence texts,
+   and attribution notices that accompany such components must be
+   preserved exactly as provided. Nothing in this notice removes,
+   replaces, or weakens any third-party notice or licence obligation,
+   and no credit may be removed on the basis of this notice.
+
+4. No claim over upstream; no clearance claim
+   This notice asserts no ownership of, and grants no rights in, any
+   upstream project or its code. Similarity measurements, name-collision
+   checks, or provenance notes prepared for this project are engineering
+   records only; they are not legal clearance and do not establish that
+   any code is free of third-party rights.
+
+5. No warranty
+   The in-scope code is provided "as is", without warranty of any kind,
+   express or implied, including fitness for a particular purpose. The
+   copyright holder is not liable for any claim or damage arising from
+   viewing or any permitted use of the code.
+
+6. Trademarks and names
+   No trademark or name rights are granted by this notice. "VEXOR" and
+   "Arzh" may not be used to endorse or promote derived products
+   without prior written permission.
+
+END OF DRAFT — Ajay approval required before sharing.

@@ -54,7 +54,7 @@ public final class QuadTransforms {
             uvs[corner * 2] = rotatedU;
             uvs[corner * 2 + 1] = rotatedV;
         }
-        return withUvs(quad, uvs);
+        return rebuild(quad, uvs);
     }
 
     /** Mirrors UVs left-to-right: (u, v) becomes (1 - u, v). */
@@ -64,7 +64,7 @@ public final class QuadTransforms {
         for (int corner = 0; corner < QuadView.CORNERS; corner++) {
             uvs[corner * 2] = 1.0f - uvs[corner * 2];
         }
-        return withUvs(quad, uvs);
+        return rebuild(quad, uvs);
     }
 
     /** Mirrors UVs top-to-bottom: (u, v) becomes (u, 1 - v). */
@@ -74,10 +74,10 @@ public final class QuadTransforms {
         for (int corner = 0; corner < QuadView.CORNERS; corner++) {
             uvs[corner * 2 + 1] = 1.0f - uvs[corner * 2 + 1];
         }
-        return withUvs(quad, uvs);
+        return rebuild(quad, uvs);
     }
 
-    private static QuadDraft withUvs(QuadDraft quad, float[] uvs) {
+    private static QuadDraft rebuild(QuadDraft quad, float[] uvs) {
         QuadDraft.DraftBuilder builder = QuadDraft.builder(quad.paint())
                 .normal(quad.normalX(), quad.normalY(), quad.normalZ());
         for (int corner = 0; corner < QuadView.CORNERS; corner++) {

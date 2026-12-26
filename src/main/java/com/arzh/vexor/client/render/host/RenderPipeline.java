@@ -16,7 +16,7 @@ import com.arzh.vexor.client.render.sight.FrustumPlanes;
 import com.arzh.vexor.client.render.sight.SightBudget;
 import com.arzh.vexor.client.render.sight.SightWalker;
 import com.arzh.vexor.client.render.vault.SectionVault;
-import com.arzh.vexor.client.render.vault.StoredMesh;
+import com.arzh.vexor.client.render.vault.MeshPayload;
 
 import java.nio.ByteBuffer;
 import java.util.HashMap;
@@ -240,7 +240,10 @@ public final class RenderPipeline implements AutoCloseable {
     private void install(SectionAddress section, BakeOutcome.Meshed outcome) {
         byte[] vertexBytes = outcome.payload().vertexBytes();
         int quads = outcome.payload().quadCount();
-        vault.put(section, new StoredMesh(vertexBytes, new byte[0], quads));
+        // Transport -> stored, once, no copy: BakePayload ownership
+        // already transferred to us. (StoredMesh duplicate removed;
+        // vault.MeshPayload is the one stored payload type.)
+        vault.put(section, MeshPayload.adopt(vertexBytes, new byte[0], quads));
         ArenaAllocator.ArenaHandle old = resident.remove(section);
         if (old != null && !old.isEmpty()) {
             arena.free(old);

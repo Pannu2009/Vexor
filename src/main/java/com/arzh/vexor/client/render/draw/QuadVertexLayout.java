@@ -67,7 +67,7 @@ public final class QuadVertexLayout {
      * The buffer's byte order is forced little-endian for the write and
      * restored afterwards, so host endianness can never leak into the format.
      */
-    public static void writeVertexBytes(LocalQuad quad, QuadPaint paint, ByteBuffer out, int byteOffset) {
+    public static void encode(LocalQuad quad, QuadPaint paint, ByteBuffer out, int byteOffset) {
         if (byteOffset < 0 || byteOffset + QUAD_BYTES > out.capacity()) {
             throw new IndexOutOfBoundsException(
                     "quad needs " + QUAD_BYTES + " bytes at " + byteOffset
@@ -109,7 +109,7 @@ public final class QuadVertexLayout {
     /** Convenience: encode into a fresh little-endian buffer of QUAD_BYTES. */
     public static ByteBuffer encodeToBuffer(LocalQuad quad, QuadPaint paint) {
         ByteBuffer buffer = ByteBuffer.allocate(QUAD_BYTES).order(ByteOrder.LITTLE_ENDIAN);
-        writeVertexBytes(quad, paint, buffer, 0);
+        encode(quad, paint, buffer, 0);
         return buffer;
     }
 

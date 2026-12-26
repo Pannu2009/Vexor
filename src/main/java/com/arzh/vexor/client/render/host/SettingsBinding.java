@@ -1,20 +1,25 @@
 package com.arzh.vexor.client.render.host;
 
-import com.arzh.vexor.client.render.screen.PresetDeck;
-import com.arzh.vexor.client.render.screen.QualityPreset;
+import com.arzh.vexor.client.render.core.VexorSettings.QualityPreset;
+import com.arzh.vexor.client.render.host.settings.ScreenAdapter;
 import com.arzh.vexor.client.render.screen.SettingsAccess;
 
 import java.util.Arrays;
 import java.util.Objects;
 
 /**
- * Adapter from {@link HostConfig} (and its embedded VexorSettings) to the
- * screen module's {@link SettingsAccess} contract. This is the missing
- * VexorSettings-to-screen adapter, closed in pure Java.
+ * Compatibility shim: the screen's {@link SettingsAccess} contract over
+ * {@link HostConfig}, which is itself a shim over the one schema
+ * ({@code UnifiedSettings}). All id mapping, clamping and preset-label
+ * bookkeeping is {@link ScreenAdapter}'s; this class adds only the
+ * preset-safety assertion the old host stack was built around.
  *
- * <p>Preset application goes through the screen's PresetDeck (catalog ids
- * only) and then asserts the gameplay throttles are bit-identical to
- * before: presets must never enable opt-in throttles.
+ * <p>New code should use {@code ScreenAdapter} over {@code
+ * UnifiedSettings} directly. This class can be deleted once its callers
+ * migrate. {@link #applyPreset} takes the one surviving preset enum
+ * ({@code VexorSettings.QualityPreset}); the duplicate {@code
+ * screen.QualityPreset} it used to import does not exist in the merged
+ * tree.
  */
 public final class SettingsBinding implements SettingsAccess {
 
@@ -59,25 +64,20 @@ public final class SettingsBinding implements SettingsAccess {
     }
 
     /**
-     * Apply a quality preset. Returns false (and changes nothing about
-     * throttles) if the throttle invariant would be violated — which
-     * cannot happen through PresetDeck, but the check makes the rule
-     * structural rather than conventional.
+     * Apply a quality preset (Fastest / Balanced / Best Video) as the
+     * full schema bundle. Returns false if the gameplay throttles are
+     * not bit-identical afterwards — structurally impossible, since
+     * presets never touch feature gates, but the check keeps the rule
+     * enforced rather than conventional, as the old stack intended.
+     *
+     * <p>Note the reconciled FASTEST sight cap is 2048 (derived from
+     * the r=6 sphere), not the old host stack's hand-set 4096 which
+     * belonged to the abandoned r=8 bundle.
      */
     public boolean applyPreset(QualityPreset preset) {
         Objects.requireNonNull(preset, "preset");
         boolean[] throttlesBefore = config.throttleSnapshot();
-        PresetDeck.apply(preset, this);
-        config.setPreset(preset);
-        // Sight cap follows the sphere-volume derivation documented in
-        // VexorSettings (r=8/12/20 -> caps below); catalog values from the
-        // deck stay authoritative for render distance and lighting.
-        config.renderer().sightVisitCap = switch (preset) {
-            case FASTEST -> 4096;
-            case BALANCED -> 16384;
-            case BEST_VIDEO -> 65536;
-        };
-        config.renderer().resortTranslucent = preset != QualityPreset.FASTEST;
+        config.catalogAccess().applyPreset(preset);
         config.sanitise();
         return Arrays.equals(throttlesBefore, config.throttleSnapshot());
     }

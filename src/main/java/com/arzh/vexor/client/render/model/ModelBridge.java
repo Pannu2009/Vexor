@@ -22,7 +22,7 @@ public final class ModelBridge {
     /** Emits every quad of one model into the given sink. */
     @FunctionalInterface
     public interface Emitter {
-        void submitQuadsTo(QuadSink sink);
+        void emit(QuadSink sink);
     }
 
     private final Map<String, Emitter> emitters = new ConcurrentHashMap<>();
@@ -54,14 +54,14 @@ public final class ModelBridge {
      *
      * @throws IllegalArgumentException if no model is registered under the id
      */
-    public void submitQuadsTo(String id, QuadSink sink) {
+    public void emit(String id, QuadSink sink) {
         checkId(id);
         Objects.requireNonNull(sink, "sink");
         Emitter emitter = emitters.get(id);
         if (emitter == null) {
             throw new IllegalArgumentException("no model registered under id: " + id);
         }
-        emitter.submitQuadsTo(sink);
+        emitter.emit(sink);
     }
 
     static void checkId(String id) {

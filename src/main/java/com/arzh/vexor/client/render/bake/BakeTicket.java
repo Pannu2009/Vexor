@@ -1,5 +1,7 @@
 package com.arzh.vexor.client.render.bake;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -19,21 +21,22 @@ public final class BakeTicket {
     public enum State {QUEUED, RUNNING, DONE, FAILED, CANCELLED}
 
     private final SectionRef section;
-    private final Consumer<BakeOutcome> listener;
+    private final List<Consumer<BakeOutcome>> listeners = new CopyOnWriteArrayList<>();
+    private volatile BakeOutcome deliveredOutcome;
     private final AtomicReference<State> state = new AtomicReference<>(State.QUEUED);
     private final AtomicBoolean delivered = new AtomicBoolean(false);
     private volatile Runnable queueRemoval;
 
     BakeTicket(SectionRef section, Consumer<BakeOutcome> listener) {
         this.section = section;
-        this.listener = listener;
+        if (listener != null) listeners.add(listener);
     }
 
     public SectionRef section() {
         return section;
     }
 
-    public State ticketState() {
+    public State state() {
         return state.get();
     }
 
@@ -88,9 +91,22 @@ public final class BakeTicket {
         deliver(outcome);
     }
 
+    void addListener(Consumer<BakeOutcome> listener) {
+        if (listener == null) return;
+        for (Consumer<BakeOutcome> existing : listeners) if (existing == listener) return;
+        listeners.add(listener);
+        BakeOutcome outcome = deliveredOutcome;
+        if (outcome != null) {
+            try { listener.accept(outcome); } catch (Throwable ignored) {}
+        }
+    }
+
     private void deliver(BakeOutcome outcome) {
         if (delivered.compareAndSet(false, true)) {
-            listener.accept(outcome);
+            deliveredOutcome = outcome;
+            for (Consumer<BakeOutcome> listener : listeners) {
+                try { listener.accept(outcome); } catch (Throwable ignored) {}
+            }
         }
     }
 }

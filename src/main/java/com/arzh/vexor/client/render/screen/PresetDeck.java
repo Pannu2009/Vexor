@@ -1,5 +1,8 @@
 package com.arzh.vexor.client.render.screen;
 
+import com.arzh.vexor.client.render.core.VexorSettings;
+import com.arzh.vexor.client.render.core.VexorSettings.QualityPreset;
+
 /**
  * Applies {@link QualityPreset} value bundles through {@link SettingsAccess}.
  *
@@ -8,6 +11,14 @@ package com.arzh.vexor.client.render.screen;
  * the main lever; shadows/particles/clouds are per-frame fill costs;
  * mipmaps trade memory for texture quality. The perf overlay and GUI scale
  * are user-interface preferences and are deliberately left untouched.
+ *
+ * <p>The bundle is complete: it also writes the renderer-only ids
+ * {@code resort_translucent} and {@code sight_visit_cap} (accepted by
+ * host/settings.ScreenAdapter, carried through the draft by
+ * DraftSettings), so a preset applied from the screen produces exactly
+ * the bundle UnifiedSettings.applyPreset produces. Before this, the
+ * screen path silently left resort on for FASTEST and left a stale
+ * custom sight cap in place when the radius did not change.
  */
 public final class PresetDeck {
 
@@ -32,6 +43,9 @@ public final class PresetDeck {
                 settings.setStepped("frame_cap", 0);    // uncapped
                 settings.setToggle("vsync", false);
                 settings.setToggle("occlusion_culling", true);
+                settings.setToggle("resort_translucent", false);
+                settings.setStepped("sight_visit_cap",
+                        VexorSettings.derivedSightVisitCap(6));
             }
             case BALANCED -> {
                 settings.setStepped("render_distance", 12);
@@ -48,6 +62,9 @@ public final class PresetDeck {
                 settings.setStepped("frame_cap", 0);
                 settings.setToggle("vsync", false);
                 settings.setToggle("occlusion_culling", true);
+                settings.setToggle("resort_translucent", true);
+                settings.setStepped("sight_visit_cap",
+                        VexorSettings.derivedSightVisitCap(12));
             }
             case BEST_VIDEO -> {
                 // 20-chunk radius for vista shots; vsync on and a 60 cap
@@ -66,6 +83,9 @@ public final class PresetDeck {
                 settings.setStepped("frame_cap", 60);
                 settings.setToggle("vsync", true);
                 settings.setToggle("occlusion_culling", true);
+                settings.setToggle("resort_translucent", true);
+                settings.setStepped("sight_visit_cap",
+                        VexorSettings.derivedSightVisitCap(20));
             }
         }
     }
