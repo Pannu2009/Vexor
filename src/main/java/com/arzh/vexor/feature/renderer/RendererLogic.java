@@ -13,6 +13,10 @@ public final class RendererLogic {
  public static int unpackY(long k){return (int)(k>>22&0xFFFFF)<<12>>12;}
  public static int unpackZ(long k){return (int)(k&0x3FFFFF)<<10>>10;}
  public record Section(int x,int y,int z,long dirtySinceMs,int generation){}
+ /** Hard maximum hold: anything held this long is issued regardless of
+  * budget, so slow frames can never strand terrain (R6-14). Issuing is
+  * a cheap vanilla dirty-mark; vanilla's own compile budget paces meshing. */
+ public static final long MAX_HOLD_MS=1000;
  /** Bounded dirty-section store with neighbour propagation + coalescing. */
  public static final class DirtyTracker{
   private final int cap; private final LinkedHashMap<Long,Section> map=new LinkedHashMap<>();
@@ -45,10 +49,6 @@ public final class RendererLogic {
    * (allChanged / level unload): pending marks are superseded, and the
    * caller flushes first whenever a renderer is still reachable. */
   public synchronized void clearSuperseded(){map.clear();epoch++;}
-  /** Hard maximum hold: anything held this long is issued regardless of
-   * budget, so slow frames can never strand terrain (R6-14). Issuing is
-   * a cheap vanilla dirty-mark; vanilla's own compile budget paces meshing. */
-  public static final long MAX_HOLD_MS=1000;
   /** Drain up to budget (nearest/oldest first) PLUS every section past
    * MAX_HOLD_MS, however many that is. Remainder stays held. */
   public synchronized List<Section> drain(int budget,double camSecX,double camSecY,double camSecZ,long now){
