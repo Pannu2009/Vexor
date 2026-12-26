@@ -1,0 +1,21 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+[[mods]]
+modId="vexor"
+version="0.0.1-m0"
+displayName="VEXOR"
+authors="Arzh"
+description="VEXOR — Unleash the Performance. Independent optimization platform. M0 Clean Boot: foundation only, no optimization features yet."
+[[dependencies.vexor]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.vexor]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.22)"
+ordering="NONE"
+side="BOTH"

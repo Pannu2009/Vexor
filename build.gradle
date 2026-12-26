@@ -1,0 +1,46 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+version = '0.0.1-m0'
+group = 'com.arzh.vexor'
+base { archivesName = 'vexor' }
+java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
+neoForge {
+    version = '21.1.268'
+    runs {
+        client { client() }
+        server { server() }
+    }
+    mods { vexor { sourceSet sourceSets.main } }
+}
+repositories { mavenCentral() }
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+tasks.named('test') { useJUnitPlatform() }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.register('verifyJar') {
+    dependsOn tasks.named('jar')
+    doLast {
+        def jarFile = tasks.named('jar').get().archiveFile.get().asFile
+        def zip = new java.util.zip.ZipFile(jarFile)
+        def names = zip.entries().collect { it.name }
+        assert !names.any { it.endsWith('.jar') } : 'nested jar found'
+        def tomlEntry = zip.getEntry('META-INF/neoforge.mods.toml')
+        assert tomlEntry != null : 'missing neoforge.mods.toml'
+        def toml = zip.getInputStream(tomlEntry).text
+        assert toml.count('[[mods]]') == 1 : 'exactly one [[mods]] required'
+        assert toml.contains('modId="vexor"')
+        assert !toml.toLowerCase().contains('provides') : 'no provides claims in M0'
+        assert !toml.toLowerCase().contains('sodium') && !toml.toLowerCase().contains('indium')
+        assert names.contains('com/arzh/vexor/VexorMod.class')
+        def sha = java.security.MessageDigest.getInstance('SHA-256')
+            .digest(jarFile.bytes).encodeHex().toString()
+        println "verifyJar OK ${jarFile.name} ${jarFile.length()} bytes sha256=${sha}"
+        new File(layout.buildDirectory.get().asFile, 'verify-jar.txt').text =
+            "file=${jarFile.name}\nbytes=${jarFile.length()}\nsha256=${sha}\nentries=${names.size()}\n"
+    }
+}
+tasks.named('check') { dependsOn tasks.named('verifyJar') }
