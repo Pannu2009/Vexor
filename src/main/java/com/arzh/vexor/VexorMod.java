@@ -73,9 +73,11 @@ public final class VexorMod {
                 com.arzh.vexor.feature.worldgen.WorldgenQueueAdapter::register);
         register("batching", ModuleRegistry.Side.CLIENT, false,
                 com.arzh.vexor.feature.batching.BatchingAdapter::register);
-        register("xp-orb-merge", ModuleRegistry.Side.BOTH, false,
-                () -> NeoForge.EVENT_BUS.addListener(
-                        (LevelTickEvent.Post e) -> XpOrbMerger.onLevelTick(e)));
+        register("xp-orb-merge", ModuleRegistry.Side.BOTH, false, () -> {
+            NeoForge.EVENT_BUS.addListener(
+                    (LevelTickEvent.Post e) -> XpOrbMerger.onLevelTick(e));
+            NeoForge.EVENT_BUS.addListener(XpOrbMerger::onLevelUnload);
+        });
 
         // Compat overlap gating (CompatLogic is the single source of
         // truth; HARD conflicts are loader-blocked via neoforge.mods.toml,

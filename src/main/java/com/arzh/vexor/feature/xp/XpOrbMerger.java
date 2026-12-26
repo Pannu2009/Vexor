@@ -52,6 +52,17 @@ public final class XpOrbMerger {
 
     private XpOrbMerger() {}
 
+    /** R3-04: drop a level's cursor on unload so no iterator/level leaks. */
+    public static void onLevelUnload(net.neoforged.neoforge.event.level.LevelEvent.Unload event) {
+        if (event.getLevel() instanceof ServerLevel level) {
+            synchronized (scanCursors) {
+                XpMergeLogic.ScanCursor<net.minecraft.world.entity.Entity> cursor =
+                        scanCursors.remove(level);
+                if (cursor != null) cursor.reset();
+            }
+        }
+    }
+
     /** Snapshot of one orb at plan time, for revalidation before merging. */
     private record OrbSnapshot(ExperienceOrb orb, int value, int count, int total) {}
 
@@ -104,7 +115,16 @@ public final class XpOrbMerger {
                 () -> level.getAllEntities().iterator(),
                 MAX_ENTITIES_ITERATED_PER_PASS, MAX_ORBS_SCANNED,
                 e -> snapshotIfOrb(e, cap));
-        return window.matched();
+        // Belt-and-braces (R3-01): matched orbs are unique by identity.
+        // The cursor no longer wraps, but a modded entity iterable that
+        // repeats an entity must never let one orb count twice.
+        java.util.Set<ExperienceOrb> seen =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        List<OrbSnapshot> unique = new ArrayList<>(window.matched().size());
+        for (OrbSnapshot s : window.matched()) {
+            if (seen.add(s.orb())) unique.add(s);
+        }
+        return unique;
     }
 
     private static Optional<OrbSnapshot> snapshotIfOrb(
@@ -126,6 +146,14 @@ public final class XpOrbMerger {
 
     private static void mergeGroup(ServerLevel level, List<OrbSnapshot> snapshots,
                                    XpMergeLogic.Group g, int cap) {
+        // Distinct members only (R3-01): a group naming the same orb
+        // twice would count its XP twice. Refuse, never merge.
+        java.util.Set<ExperienceOrb> distinct =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (int idx : g.memberIndexes()) {
+            if (!distinct.add(snapshots.get(idx).orb())) return;
+        }
+        if (distinct.size() < 2) return;
         // Revalidate every member immediately before merging.
         long recomputed = 0;
         for (int idx : g.memberIndexes()) {

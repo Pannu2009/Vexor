@@ -170,6 +170,22 @@ public final class VexorConfig {
     private static final Set<String> persistFailureLogged =
             ConcurrentHashMap.newKeySet();
 
+    /**
+     * Fields edited live but not yet persisted (inside the settings
+     * debounce, R3-06). A config reload must not clobber these either:
+     * refresh() preserves them like pending-persist fields, and the
+     * debouncer then writes the user's value, not the reverted one.
+     */
+    private static final Set<String> dirtyFields = ConcurrentHashMap.newKeySet();
+
+    public static void markDirty(String fieldId) {
+        if (fieldId != null) dirtyFields.add(fieldId);
+    }
+
+    public static void clearDirty(String fieldId) {
+        if (fieldId != null) dirtyFields.remove(fieldId);
+    }
+
     /** Fields currently live-only because their file write has not landed. */
     public static Set<String> pendingPersistFields() {
         return Set.copyOf(pendingPersistFields);
@@ -194,7 +210,9 @@ public final class VexorConfig {
      */
     public static void refresh() {
         java.util.Map<String, Object> pendingLive = new java.util.HashMap<>();
-        for (String fieldId : pendingPersistFields) {
+        java.util.Set<String> preserve = new java.util.HashSet<>(pendingPersistFields);
+        preserve.addAll(dirtyFields);
+        for (String fieldId : preserve) {
             Object v = snapshotValue(fieldId);
             if (v != null) pendingLive.put(fieldId, v);
         }
@@ -301,7 +319,8 @@ public final class VexorConfig {
      * this session, but the file does not have it yet.
      *
      * @param fieldId settings-catalogue id, e.g. "entity_draw_distance"
-     * @return true only if the value is verifiably in the loaded spec
+     * @return true only if the value was set, the spec was saved to
+     *         disk ({@code spec.save()}), and read-back matches
      */
     public static boolean persistField(String fieldId) {
         if (fieldId == null) return false;
@@ -332,6 +351,7 @@ public final class VexorConfig {
         };
         if (ok == null) return false; // unknown field id
         if (ok) {
+            dirtyFields.remove(fieldId);
             pendingPersistFields.remove(fieldId);
             persistFailureLogged.remove(fieldId);
         } else {
@@ -350,6 +370,12 @@ public final class VexorConfig {
         try {
             if (!spec.isLoaded()) return false;
             value.set(snapshot);
+            // R3-02: set() alone never writes to disk ("without ...
+            // writing the config to disk" — NeoForge ConfigValue.set
+            // javadoc). save() is the disk write; a throw here means
+            // NOT saved, so callers queue a retry and must not claim
+            // "(live, saved)".
+            spec.save();
             T back = value.get();
             return snapshot == null ? back == null : snapshot.equals(back);
         } catch (RuntimeException | LinkageError e) {

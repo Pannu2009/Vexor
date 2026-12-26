@@ -23,7 +23,8 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 /**
- * VEXOR settings screen — own clean-room layout and code: one centred
+ * VEXOR settings screen — own layout and code (provenance eligibility
+ * OPEN, see PROVENANCE.md; no clean-room claim): one centred
  * column, search box on top, a plain tab strip under it, then full-width
  * rows (words on the left, control on the right) over a smooth-scrolling
  * list. No textures or assets; everything is flat fills and vanilla
@@ -193,6 +194,7 @@ public final class VexorSettingsScreen extends Screen {
     /** Slider save: live now, TOML write debounced per field. */
     private void applySliderChange(String id, String statusText) {
         writeField(id);
+        VexorConfig.markDirty(id); // reload must not clobber (R3-06)
         writeDebouncer.mark(id, System.currentTimeMillis());
         status = statusText;
     }

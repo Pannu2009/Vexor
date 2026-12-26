@@ -106,7 +106,7 @@ public final class CompatLogic {
                     Severity.FEATURE_OVERLAP, "skips",
                     "BadOptimizations and VEXOR both skip empty particles/toasts and "
                             + "similar no-ops; VEXOR's small skips are disabled while it "
-                            + "is present."));
+                            + "is present (small skips, toast hide, particle cap gated)."));
 
     private static final Map<String, Incompatibility> BY_ID = index(INCOMPATIBILITIES);
 
@@ -223,7 +223,7 @@ public final class CompatLogic {
         return switch (entry.modId()) {
             case "entityculling" -> List.of("entity-occlusion", "distance-culling", "extra-culling");
             case "clumps" -> List.of("xp-orb-merge");
-            case "badoptimizations" -> List.of("small-skips");
+            case "badoptimizations" -> List.of("small-skips", "popups-weather", "particle-cap");
             default -> List.of();
         };
     }

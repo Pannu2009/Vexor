@@ -75,7 +75,7 @@ work begin.
 
 ## M2+M3 delivery 2026-12-25 (0.1.0-m3)
 
-First feature set, own clean-room code. Runtime **NOT_RUN** until Ajay boots
+First feature set, own code (provenance eligibility OPEN; no clean-room claim). Runtime **NOT_RUN** until Ajay boots
 the exact jar SHA; no FPS claims. Benchmarks still NOT_RUN (M1 incomplete).
 
 Implemented (config-gated, fail-open, early-kill/safe-mode gated):
@@ -169,3 +169,9 @@ XP count preservation, displayTest, occlusion fail-open, cache level-clear, BE/n
 - Renderer replacement still missing; light replacement excluded v1;
   parity 0/18 accepted; runtime NOT_RUN; M1 baselines BLOCKED;
   no FPS/superiority claims; M9 forbidden.
+
+- R3 review fixes in 0.4.3-rc4: XP duplication P0 (cursor wrap)
+  fixed + regression tests; config spec.save() disk write; stray
+  clean-room wordings removed (eligibility still OPEN); cheap P2s
+  (undo retention, dirty-field reload guard, particle label, BE id
+  cache, BadOptimizations gating). See docs/DEFECT-REGISTER.md.

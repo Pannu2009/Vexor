@@ -53,3 +53,19 @@ runtime NOT_RUN. M8 not approved, M9 forbidden.
 | S-04 | P2 | Section 17 has no QA gate; dependency data not read by adapter | Scan read-only, labelled; QA owed |
 | S-05 | P2 | Sections 12/22 dormant (no producer/draw hook) | No toggle exposed; not parity |
 | S-06 | P2 | Immersive render frame-skip may flicker at band edges | Opt-in OFF, passive animals only, playtest owed |
+
+## RC3 independent review (R3) dispositions, 0.4.3-rc4
+
+| ID | Sev | Defect | State |
+|---|---|---|---|
+| R3-01 | P0 | XP scan wrap re-matched orbs, duplication by default, lone orb self-group | FIXED in code: cursor never wraps in a window; identity dedupe in scan + distinct-member guard in mergeGroup; regression tests (smaller-than-budget, lone orb, uniqueness, conservation). Runtime NOT_RUN |
+| R3-02 | P1 | Config set() without save(), "(live, saved)" not a disk claim | FIXED in code: spec.save() in write(), throw = failure + retry queue; tripwire test. Kill-process disk check on owner checklist |
+| R3-03 | P1 | Provenance eligibility unruled; stray clean-room wordings | Wordings removed; eligibility still OPEN, hold sections not integrated |
+| R3-04 | P2 | Scan cursor iterator retained, WeakHashMap leak | Cursor dropped on level unload; iterator still retained between passes while level loaded (bounded, dedupe guard) |
+| R3-05 | P2 | Undo consumed on failed persist / all skipped | FIXED: undo record kept in both cases |
+| R3-06 | P2 | Reload clobbers debounce-dirty fields; retry owner after close | Dirty fields preserved across refresh; retry still screen/diagnostics driven |
+| R3-07 | P2 | BE registry lookup per frame, boxed keys | BE id cached per type; boxed keys remain, unmeasured |
+| R3-08 | P2 | BadOptimizations gating narrower than reason | FIXED: gates small-skips + popups-weather + particle-cap |
+| R3-09 | P2 | Whitelist scope wording/validation | Label narrowed to distance-only; truncation/validation remain |
+| R3-10 | P2 | Particle cap effective 90% of label | Label now states 90% headroom + window-edge burst |
+| R3-11..14 | P2/P3 | Diagnostics residuals, culling residuals, dead logic, verifyJar residuals | Recorded, not fixed this wave; parity labels honest |

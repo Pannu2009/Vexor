@@ -374,7 +374,11 @@ public final class AdaptiveEngine {
                 .filter(c -> plan.restoreFieldIds().contains(c.fieldId()))
                 .toList();
         List<String> lines = new ArrayList<>();
+        boolean keepUndo = false;
         if (changes.isEmpty()) {
+            // R3-05: nothing restored (all skipped/manual) — keep the
+            // undo record instead of consuming it for no effect.
+            keepUndo = !plan.skippedFieldIds().isEmpty();
             lines.add(plan.skippedFieldIds().isEmpty()
                     ? "Current settings already match the pre-apply values."
                     : "Nothing restored: every applied field was changed manually "
@@ -382,6 +386,10 @@ public final class AdaptiveEngine {
         } else {
             List<String> failed = applyFields(record.before(),
                     changes.stream().map(AdaptiveLogic.Change::fieldId).toList());
+            // R3-05: persist failure = undo not durably landed; keep
+            // the record so a restart cannot resurrect applied values
+            // with no undo left.
+            keepUndo = !failed.isEmpty();
             lines.add("Undid adaptive apply (" + changes.size() + " setting"
                     + (changes.size() == 1 ? "" : "s") + " restored"
                     + persistSuffix(failed) + "):");
@@ -391,8 +399,14 @@ public final class AdaptiveEngine {
             lines.add("Left alone (changed manually since apply): "
                     + String.join(", ", plan.skippedFieldIds()));
         }
-        undoRecord = null;
-        deleteUndoFile();
+        if (keepUndo) {
+            undoRecord = record;
+            lines.add("Undo record kept (not fully saved / fields skipped); "
+                    + "undo again after saving works or fields match.");
+        } else {
+            undoRecord = null;
+            deleteUndoFile();
+        }
         return lines;
     }
 

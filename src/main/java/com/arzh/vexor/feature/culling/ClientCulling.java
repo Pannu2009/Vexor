@@ -80,6 +80,8 @@ public final class ClientCulling {
     private static final Map<Integer, Cached> occlusionCache = new HashMap<>();
     private static final Map<Integer, Boolean> entityDistanceState = new HashMap<>();
     private static final Map<Long, Boolean> blockEntityDistanceState = new HashMap<>();
+    private static final Map<net.minecraft.world.level.block.entity.BlockEntityType<?>,
+            net.minecraft.resources.ResourceLocation> BE_ID_CACHE = new HashMap<>();
     private static boolean errorLogged;
     /** Section 23 policy, balanced preset; the config toggle is the gate. */
     private static final ImmersivePolicy IMMERSIVE_POLICY =
@@ -173,7 +175,11 @@ public final class ClientCulling {
         try {
             if (be == null || !VexorConfig.moduleAllowed("distance-culling")
                     || VexorConfig.blockEntityDrawDistance <= 0) return false;
-            net.minecraft.resources.ResourceLocation beId = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType());
+            // R3-07: registry reverse lookup cached per BE type instead
+            // of every block entity every frame.
+            net.minecraft.resources.ResourceLocation beId =
+                    BE_ID_CACHE.computeIfAbsent(be.getType(),
+                            type -> BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(type));
             if (!VexorConfig.distanceWhitelistIds.isEmpty() && whitelisted(beId)) return false;
             if (beId != null && isExemptBlockEntity(beId.getPath())) return false;
             Minecraft mc = Minecraft.getInstance();

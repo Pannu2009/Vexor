@@ -36,12 +36,18 @@ public final class XpMergeLogic {
     /**
      * Cursor over a live entity iterable with a TRUE per-pass iteration
      * bound: one {@link #scanWindow} call calls {@code next()} at most
-     * {@code budget} times in total, including the wrap back to the head
-     * when the tail is reached. There is no skip loop, so a huge entity
-     * list cannot make one pass iterate more than the budget (the old
-     * offset design iterated every skipped entity uncounted). The cursor
-     * persists between passes, so entities past the budget are reached on
-     * later passes instead of starving behind the same first entities.
+     * {@code budget} times in total. There is no skip loop, so a huge
+     * entity list cannot make one pass iterate more than the budget.
+     * The cursor persists between passes, so entities past the budget
+     * are reached on later passes instead of starving.
+     *
+     * <p><b>Uniqueness (R3-01 P0):</b> a window NEVER wraps back to the
+     * head. Wrapping inside one window re-matched the same orbs when
+     * the level fit inside the budget, and merging counted them twice
+     * (XP duplication, a lone orb grouping with itself). When the
+     * iterator is exhausted the window ends and the cursor resets, so
+     * the next pass starts fresh; every entity is matched at most once
+     * per window by construction.
      *
      * <p>The underlying iterable may change between passes; if its
      * iterator throws (concurrent modification in a modded environment)
@@ -56,8 +62,8 @@ public final class XpMergeLogic {
         /**
          * Iterate at most {@code budget} entities (and stop once
          * {@code maxMatched} items matched), mapping each through
-         * {@code mapper}; present results are collected. Wraps to a fresh
-         * iterator at most once per window, still inside the budget.
+         * {@code mapper}; present results are collected. Never wraps:
+         * exhaustion ends the window (see class doc, R3-01).
          */
         public <R> Window<R> scanWindow(Supplier<Iterator<T>> freshIterator,
                                         int budget, int maxMatched,
@@ -67,19 +73,12 @@ public final class XpMergeLogic {
                 return new Window<>(matched, 0);
             }
             int iterated = 0;
-            boolean wrapped = false;
             try {
                 if (iterator == null) iterator = freshIterator.get();
                 while (iterated < budget && matched.size() < maxMatched) {
                     if (iterator == null || !iterator.hasNext()) {
-                        if (wrapped) { iterator = null; break; }
-                        wrapped = true;
-                        iterator = freshIterator.get();
-                        if (iterator == null || !iterator.hasNext()) {
-                            iterator = null;
-                            break;
-                        }
-                        continue;
+                        iterator = null; // exhausted: next pass starts fresh
+                        break;
                     }
                     T item = iterator.next();
                     iterated++;

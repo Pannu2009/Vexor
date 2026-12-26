@@ -153,7 +153,7 @@ public final class SettingsLogic {
                     "chest sign banner distance far range", "distance-culling", 0, 512, 4, 80),
             new OptionDef("distance_whitelist", Tab.CULLING, Scope.CLIENT, Kind.TEXT,
                     "Always-draw list",
-                    "Comma-separated ids that always draw regardless of distance, e.g. minecraft:villager",
+                    "Comma-separated ids exempt from distance culling only (wall/back culling still applies), e.g. minecraft:villager",
                     "whitelist exempt exception always", "distance-culling",
                     0, 1, 1, false, 0),
             toggle("immersive_render_scaling", Tab.CULLING, Scope.CLIENT,
@@ -175,7 +175,7 @@ public final class SettingsLogic {
                     "toast popup advancement recipe notification", "popups-weather", false),
             intSlider("particle_cap", Tab.VISUAL, Scope.CLIENT,
                     "Particle cap",
-                    "Max new particles per 50 ms. Visual only. 0 = no limit.",
+                    "Max new particles per 50 ms window (enforced at 90% for headroom; bursts across a window edge can briefly pass more). Visual only. 0 = no limit.",
                     "particle limit budget spawn", "particle-cap", 0, 100000, 250, 0),
             // ---- Tweaks ----
             toggle("skip_empty_particles", Tab.TWEAKS, Scope.CLIENT,

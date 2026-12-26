@@ -22,3 +22,6 @@ Runtime NOT_RUN until owner checks. M8 NOT approved; M9 forbidden.
 - [ ] Immersive render scaling default OFF; turn on: far passive animals drawn on fewer frames, near/named/baby animals normal, ticking unaffected; restart persistence
 - [ ] Safe mode ON: immersive-render/worldgen-queue/batching report DISABLED
 - [ ] Log module summary lists immersive-render, worldgen-queue, batching
+
+- [ ] R3-01: one XP orb alone, wait 10 s, value unchanged; two orbs merge to exact sum once
+- [ ] R3-02: change a setting, kill process without clean shutdown, TOML on disk has the value; restart matches UI claim
