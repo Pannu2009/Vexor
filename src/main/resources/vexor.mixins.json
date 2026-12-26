@@ -1,1 +1,0 @@
-{"mixins":["ExperienceOrbAccessor"],"client":["EntityRenderDispatcherMixin","BlockEntityRenderDispatcherMixin","ParticleEngineMixin","AbstractClientPlayerMixin","TutorialMixin","ToastComponentMixin","LevelRendererMixin"],"compatibilityLevel":"JAVA_21","injectors":{"defaultRequire":0},"minVersion":"0.8","package":"com.arzh.vexor.mixin","required":false}
