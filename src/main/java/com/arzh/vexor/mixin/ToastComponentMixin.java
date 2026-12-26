@@ -22,9 +22,4 @@ public abstract class ToastComponentMixin {
         if (VexorConfig.moduleAllowed("popups-weather") && VexorConfig.hidePopups) ci.cancel();
     }
 
-    @Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;)V",
-            at = @At("HEAD"), cancellable = true)
-    private void vexor$hidePopupRender(GuiGraphics guiGraphics, CallbackInfo ci) {
-        if (VexorConfig.moduleAllowed("popups-weather") && VexorConfig.hidePopups) ci.cancel();
-    }
 }

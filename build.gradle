@@ -2,7 +2,7 @@ plugins {
     id 'java-library'
     id 'net.neoforged.moddev' version '2.0.148'
 }
-version = '0.1.0-m3'
+version = '0.1.1'
 group = 'com.arzh.vexor'
 base { archivesName = 'vexor' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
@@ -34,9 +34,11 @@ tasks.register('verifyJar') {
         assert toml.count('[[mods]]') == 1 : 'exactly one [[mods]] required'
         assert toml.contains('modId="vexor"')
         assert !toml.toLowerCase().contains('provides') : 'no provides claims'
-        assert toml.contains('version="0.1.0-m3"') : 'version must match metadata'
+        assert toml.contains('version="0.1.1"') : 'version must match metadata'
         assert names.contains('vexor.mixins.json') : 'mixin config missing'
-        assert names.contains('com/arzh/vexor/mixin/EntityRenderDispatcherMixin.class')
+        assert names.contains('LICENSE') : 'LICENSE missing from jar'
+        ['EntityRenderDispatcherMixin','BlockEntityRenderDispatcherMixin','ParticleEngineMixin','AbstractClientPlayerMixin','TutorialMixin','ToastComponentMixin','LevelRendererMixin','ExperienceOrbAccessor'].each {
+            assert names.contains("com/arzh/vexor/mixin/${it}.class") : "mixin class missing ${it}" }
         assert !toml.toLowerCase().contains('sodium') && !toml.toLowerCase().contains('indium')
         assert names.contains('com/arzh/vexor/VexorMod.class')
         def sha = java.security.MessageDigest.getInstance('SHA-256')
@@ -46,4 +48,5 @@ tasks.register('verifyJar') {
             "file=${jarFile.name}\nbytes=${jarFile.length()}\nsha256=${sha}\nentries=${names.size()}\n"
     }
 }
+tasks.named('processResources') { from('LICENSE') { into '' } }
 tasks.named('check') { dependsOn tasks.named('verifyJar') }

@@ -46,6 +46,7 @@ public final class ClientCulling {
     private static long frameWindowStartNanos;
     private static int checksThisFrame;
     private static boolean errorLogged;
+    private static Level lastLevel;
 
     private ClientCulling() {}
 
@@ -54,6 +55,7 @@ public final class ClientCulling {
             if (entity == null || isExempt(entity)) return false;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return false;
+            if (lastLevel != mc.level) { lastLevel = mc.level; occlusionCache.clear(); entityDistanceState.clear(); blockEntityDistanceState.clear(); }
             Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
             double dx = entity.getX() - cam.x, dy = entity.getY() - cam.y, dz = entity.getZ() - cam.z;
             double distSq = dx * dx + dy * dy + dz * dz;
@@ -98,7 +100,10 @@ public final class ClientCulling {
         try {
             if (be == null || !VexorConfig.moduleAllowed("distance-culling")
                     || VexorConfig.blockEntityDrawDistance <= 0) return false;
-            if (whitelisted(BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType()))) return false;
+            net.minecraft.resources.ResourceLocation beId = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType());
+            if (whitelisted(beId)) return false;
+            if (beId != null && (beId.getPath().equals("beacon") || beId.getPath().equals("end_gateway")
+                    || beId.getPath().equals("end_portal") || beId.getPath().equals("conduit"))) return false;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return false;
             Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
@@ -126,7 +131,8 @@ public final class ClientCulling {
                 || e instanceof Projectile || e instanceof PrimedTnt
                 || e instanceof Boat || e instanceof AbstractMinecart
                 || e.isCurrentlyGlowing()
-                || (e.hasCustomName() && e.isCustomNameVisible());
+                || e.hasCustomName() || e.isPassenger() || !e.getPassengers().isEmpty()
+                || e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal;
     }
 
     private static boolean whitelisted(net.minecraft.resources.ResourceLocation id) {
@@ -143,10 +149,10 @@ public final class ClientCulling {
                     || distSq(cam.x, cam.y, cam.z, cached.camX(), cached.camY(), cached.camZ()) > 4.0;
             // Staggered recheck: each entity rechecks on its own tick offset.
             if (!moved && age < RECHECK_TICKS + (entity.getId() & 3)) return cached.hidden();
-            if (age < 0) return false; // time went backwards (teleport/world change): render
+            if (age < 0) { occlusionCache.remove(entity.getId()); return false; }
         }
         if (!budgetAvailable()) {
-            return cached != null && cached.hidden(); // stale only within this frame burst
+            return false; // no budget: fail open, never stale-hidden
         }
         AABB box = entity.getBoundingBox();
         double[][] samples = OcclusionLogic.samplesFor(box.minX, box.minY, box.minZ,

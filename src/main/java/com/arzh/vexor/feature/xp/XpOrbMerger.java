@@ -47,11 +47,17 @@ public final class XpOrbMerger {
             List<XpMergeLogic.Orb> data = new ArrayList<>(orbs.size());
             for (int i = 0; i < orbs.size(); i++) {
                 ExperienceOrb o = orbs.get(i);
-                data.add(new XpMergeLogic.Orb(i, o.getX(), o.getY(), o.getZ(), o.getValue()));
+                long total = (long) o.getValue() * Math.max(1, ((com.arzh.vexor.mixin.ExperienceOrbAccessor) o).vexor$getCount());
+                if (total > Integer.MAX_VALUE) continue;
+                data.add(new XpMergeLogic.Orb(i, o.getX(), o.getY(), o.getZ(), (int) total));
             }
             List<XpMergeLogic.Group> groups = XpMergeLogic.plan(
-                    data, VexorConfig.xpMergeRadius, VexorConfig.xpMaxValue, MAX_GROUPS_PER_RUN);
+                    data, VexorConfig.xpMergeRadius, Math.min(VexorConfig.xpMaxValue, 32767), MAX_GROUPS_PER_RUN);
             for (XpMergeLogic.Group g : groups) {
+                boolean blocked=false;
+                for(int idx:g.memberIndexes()){ExperienceOrb m=orbs.get(idx);
+                  if(level.clip(new net.minecraft.world.level.ClipContext(new Vec3(g.x(),g.y(),g.z()),m.position(),net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,m)).getType()!=net.minecraft.world.phys.HitResult.Type.MISS){blocked=true;break;}}
+                if(blocked) continue;
                 ExperienceOrb merged = new ExperienceOrb(level, g.x(), g.y(), g.z(), g.totalValue());
                 merged.setDeltaMovement(Vec3.ZERO);
                 if (!level.addFreshEntity(merged)) continue; // keep originals

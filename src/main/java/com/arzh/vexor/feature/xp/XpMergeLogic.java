@@ -17,7 +17,7 @@ public final class XpMergeLogic {
 
     public static List<Group> plan(List<Orb> orbs, double radius, int capValue, int maxGroups) {
         List<Group> groups = new ArrayList<>();
-        if (orbs == null || radius <= 0 || capValue <= 0 || maxGroups <= 0) return groups;
+        if (orbs == null || !Double.isFinite(radius) || radius <= 0 || capValue <= 0 || maxGroups <= 0) return groups;
         boolean[] used = new boolean[orbs.size()];
         double radiusSq = radius * radius;
         for (int i = 0; i < orbs.size() && groups.size() < maxGroups; i++) {
@@ -33,7 +33,7 @@ public final class XpMergeLogic {
             for (int j = i + 1; j < orbs.size(); j++) {
                 if (used[j]) continue;
                 Orb o = orbs.get(j);
-                if (o.value() <= 0 || total + o.value() > capValue) continue;
+                if (o.value() <= 0 || (long) total + o.value() > capValue) continue;
                 double dx = o.x() - seed.x(), dy = o.y() - seed.y(), dz = o.z() - seed.z();
                 if (dx * dx + dy * dy + dz * dz > radiusSq) continue;
                 members.add(o.index());

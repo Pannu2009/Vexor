@@ -17,9 +17,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class AbstractClientPlayerMixin {
     @Inject(method = "getFieldOfViewModifier()F", at = @At("HEAD"), cancellable = true)
     private void vexor$skipFovEffectWhenOff(CallbackInfoReturnable<Float> cir) {
+        try {
         if (VexorConfig.moduleAllowed("small-skips") && VexorConfig.skipFovEffectWhenOff
                 && SkipLogic.fovEffectIsOff(Minecraft.getInstance().options.fovEffectScale().get())) {
             cir.setReturnValue(1.0F);
         }
+        } catch (RuntimeException | LinkageError ignored) { /* fail open */ }
     }
 }

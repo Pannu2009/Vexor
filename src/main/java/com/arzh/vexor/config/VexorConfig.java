@@ -75,7 +75,7 @@ public final class VexorConfig {
         XP_MERGE_RADIUS = common.comment("How close orbs must be to merge, in blocks")
                 .defineInRange("xp_orb_merge_radius_blocks", 2.0, 0.5, 8.0);
         XP_MAX_VALUE = common.comment("Biggest single orb value merging may create")
-                .defineInRange("xp_orb_max_value", 1000, 1, 100000);
+                .defineInRange("xp_orb_max_value", 1000, 1, 32767);
         common.pop();
         COMMON_SPEC = common.build();
     }
@@ -117,13 +117,15 @@ public final class VexorConfig {
         hideBehindWalls = read(HIDE_BEHIND_WALLS::get, hideBehindWalls);
         entityDrawDistance = read(ENTITY_DRAW_DISTANCE::get, entityDrawDistance);
         blockEntityDrawDistance = read(BLOCK_ENTITY_DRAW_DISTANCE::get, blockEntityDrawDistance);
-        String wl = read(DISTANCE_WHITELIST::get, "");
+        String wl = read(DISTANCE_WHITELIST::get, null);
+        if (wl == null) { /* not loaded: keep prior whitelist */ } else {
         java.util.HashSet<String> parsed = new java.util.HashSet<>();
         for (String part : wl.split(",")) {
             String id = part.trim().toLowerCase(java.util.Locale.ROOT);
             if (!id.isEmpty()) parsed.add(id);
         }
         distanceWhitelist = Set.copyOf(parsed);
+        }
         hideBacks = read(HIDE_BACKS::get, hideBacks);
         skipEmptyParticles = read(SKIP_EMPTY_PARTICLES::get, skipEmptyParticles);
         skipTutorial = read(SKIP_TUTORIAL::get, skipTutorial);

@@ -81,6 +81,7 @@ public final class OcclusionLogic {
                                         double maxX, double maxY, double maxZ) {
         double insetX = (maxX - minX) * 0.15, insetZ = (maxZ - minZ) * 0.15;
         double midY = (minY + maxY) / 2.0;
+        double lowY = minY + (maxY - minY) * 0.1, highY = minY + (maxY - minY) * 0.9;
         double cx = (minX + maxX) / 2.0, cz = (minZ + maxZ) / 2.0;
         return new double[][] {
             {cx, midY, cz},
@@ -88,6 +89,8 @@ public final class OcclusionLogic {
             {maxX - insetX, midY, minZ + insetZ},
             {minX + insetX, midY, maxZ - insetZ},
             {maxX - insetX, midY, maxZ - insetZ},
+            {cx, lowY, cz},
+            {cx, highY, cz},
         };
     }
 

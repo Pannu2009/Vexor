@@ -16,7 +16,7 @@ licence has been granted. Majium remains a separate, private project and is
 not part of VEXOR; no Majium code or assets are used here. See
 `PROVENANCE.md` and `CREDITS.md`.
 
-## Current milestone: M0 — clean boot skeleton
+## Current milestone: M3 (0.1.1 review-fix build, runtime NOT_RUN) — clean boot skeleton
 
 Goal: a jar that builds in CI, boots to menu and world alone, loads on a
 dedicated server without client classes, handles missing/corrupt config by
@@ -102,3 +102,7 @@ stagger is 4-7 ticks); merged XP orbs are fresh orbs (age/motion reset);
 hidden toasts are dropped, not queued; mixin injectors are fail-soft
 (defaultRequire 0), so a changed vanilla signature disables that feature
 instead of crashing — runtime boot must confirm each feature actually fires.
+
+
+## 0.1.1 independent-review fixes
+XP count preservation, displayTest, occlusion fail-open, cache level-clear, BE/named/passenger exemptions, LICENSE in jar. Runtime NOT_RUN.
