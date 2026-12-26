@@ -21,12 +21,10 @@ import java.util.TreeSet;
  * {@link Values} clamps every numeric field into its spec range so the
  * screen can never write an out-of-range snapshot value.
  *
- * <p>Persistence note: this class deliberately knows nothing about the
- * TOML config files. {@code VexorConfig} keeps its spec values private and
- * exposes no save handle, so writing the TOML from the UI is not currently
- * possible without guessing at NeoForge internals. The screen therefore
- * autosaves to the live snapshot only (applies immediately, this session);
- * a restart or config reload re-reads the TOML and overwrites UI edits.
+ * <p>Persistence note: this class knows nothing about the TOML config
+ * files. The screen writes each changed field to the live snapshot and
+ * persists that one field via {@code VexorConfig.persistField} (slider
+ * writes debounced); there is no wholesale save.
  */
 public final class SettingsLogic {
 
@@ -37,7 +35,8 @@ public final class SettingsLogic {
         CULLING("Culling"),
         VISUAL("Visual"),
         TWEAKS("Tweaks"),
-        XP_ORBS("XP Orbs");
+        XP_ORBS("XP Orbs"),
+        ADAPTIVE("Adaptive");
 
         private final String label;
 

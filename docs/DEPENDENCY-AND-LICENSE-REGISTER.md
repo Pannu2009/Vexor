@@ -13,7 +13,7 @@ Spec role (may read references, writes behaviour spec only, no code/names/struct
 |Java 21|runtime|GPL+CE|Toolchain|
 |Mixin (via NeoForge)|injection|MIT (verify)|Provided, not shaded|
 |JUnit 5 / GameTest|tests|EPL-2.0 / NeoForge|Test only|
-|VEXOR own license|—|UNDECIDED — Ajay picks Phase 0|MIT/Apache=strict clean-room; LGPL=adaptation honesty; ARR until picked. Nobody adds LICENSE without Ajay|
+|VEXOR own license|—|All Rights Reserved (owner-selected)|ARR; nobody changes LICENSE without Ajay|
 No other runtime dependency approved. Any addition: license read+recorded+Ajay approval case-by-case.
 
 ## Reference categories (behaviour/docs only unless stated)
@@ -28,3 +28,6 @@ No other runtime dependency approved. Any addition: license read+recorded+Ajay a
 ## Red lines
 Copy/translate/close-paraphrase code/comments/config/lang/assets; shade/bundle/jar-in-jar another mod; remove license/author names; Majium source as implementation input; implementer peeking mid-feature; VEXOR history containing Majium code; unrecorded dependency. Stop and ask Ajay.
 CREDITS.md: "Inspired by idea of X; VEXOR implementation original" only when true; no endorsement/partnership implied; other names only factual compat mentions.
+
+## Reference exposure (2026-12-25)
+Owner-provided Majium Build 42 zip: filename inventory only by the audit-correction implementer (no source/assets/lang/shader content read or copied, nothing extracted into this tree, zip never published). Used to verify 18 parity-row behaviour descriptions + backlog targets. Per-feature exposure table in PROVENANCE.md. Upstream obligations noted there (GPL/LGPL/MIT components inside Majium); VEXOR ships none of that code. No clean-room claim beyond that recorded evidence.

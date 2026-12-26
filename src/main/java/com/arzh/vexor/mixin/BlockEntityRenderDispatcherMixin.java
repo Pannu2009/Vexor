@@ -1,5 +1,6 @@
 package com.arzh.vexor.mixin;
 
+import com.arzh.vexor.diagnostics.MixinDiagnosticsLog;
 import com.arzh.vexor.feature.culling.ClientCulling;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -18,6 +19,7 @@ public abstract class BlockEntityRenderDispatcherMixin {
     private void vexor$cullBlockEntity(BlockEntity blockEntity, float partialTick,
                                        PoseStack poseStack, MultiBufferSource bufferSource,
                                        CallbackInfo ci) {
+        MixinDiagnosticsLog.mark("BlockEntityRenderDispatcherMixin");
         if (ClientCulling.shouldHideBlockEntity(blockEntity)) ci.cancel();
     }
 }

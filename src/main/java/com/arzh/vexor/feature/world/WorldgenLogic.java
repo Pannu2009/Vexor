@@ -27,11 +27,15 @@ package com.arzh.vexor.feature.world;
  *       {@link Pressure#EMERGENCY}, where only urgent work starts, so a
  *       server already at the edge is not pushed over it by deferrable
  *       generation.</li>
- *   <li><b>Bounded queue.</b> Admissions also respect an in-flight bound
- *       derived from core count ({@link #workerSlots(int)} workers, one
- *       running plus one queued each), so a burst cannot build an
- *       unbounded backlog on a 2-core machine. This class creates no
- *       threads; the bound only sizes admission.</li>
+ *   <li><b>Deferrable admission bound (not a total queue bound).</b>
+ *       Deferrable admissions respect an in-flight bound derived from
+ *       core count ({@link #workerSlots(int)} workers, one running plus
+ *       one queued each). Urgent work, the single progress task, and
+ *       vanilla pace (disabled / seed parity unproven) deliberately
+ *       admit past that bound, so total in-flight work can exceed
+ *       {@code queueCapacity()} — docs must never claim otherwise. This
+ *       class creates no threads; the bound only sizes deferrable
+ *       admission.</li>
  *   <li><b>Pressure pauses deferrable work.</b> When the average tick is
  *       over the 50&nbsp;ms tick budget, or heap use is at/over 80%, only
  *       urgent work (plus the progress task) starts.</li>
@@ -65,7 +69,7 @@ public final class WorldgenLogic {
     /** A slice larger than one whole tick (50 ms) is a config error. */
     public static final long MAX_BUDGET_NANOS = 50_000_000L; // 50 ms
 
-    /** One running plus one queued task per worker slot; never deeper. */
+    /** Deferrable in-flight bound per worker slot; urgent/progress/vanilla-pace admissions may exceed it. */
     public static final int QUEUE_PER_WORKER = 2;
 
     /** Average tick over the 20 TPS budget: pause deferrable work. */
@@ -331,9 +335,9 @@ public final class WorldgenLogic {
         }
         return "Worldgen pacing on: up to " + p.maxPerTick()
                 + " deferrable tasks per tick inside a "
-                + (p.budgetNanos() / 1_000_000L) + " ms slice, at most "
-                + p.queueCapacity() + " running+queued (" + p.workerSlots()
-                + " worker slot(s)); urgent chunks always go, deferrable "
+                + (p.budgetNanos() / 1_000_000L) + " ms slice, deferrable in-flight bound "
+                + p.queueCapacity() + " (" + p.workerSlots()
+                + " worker slot(s); urgent/progress may exceed it); urgent chunks always go, deferrable "
                 + "work pauses while the server is over its tick budget. "
                 + "Starting budgets, to be proven by benchmark.";
     }

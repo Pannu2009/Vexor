@@ -27,3 +27,7 @@ No VEXOR code, no jar, no boot test, no benchmark run, no subsystem passing, no 
 Phase 0 implementation only: clean repo skeleton, licence/credits/provenance, CI verifyJar, config/flag/profiler shells, empty jar boots. No feature code until architecture approved. Implement incrementally per subsystem with spec→implement→review→test→compat→benchmark.
 
 Phase 0 corrections done 2026-12-25 (12 lanes): clean-room operational, parity tiers, Renderer Stage1 plan, license comparison no decision, M0 plan only. Still no code/jar/boot/benchmark. Next: ChatGPT/Ajay approval + license: All Rights Reserved (owner-selected 2026-12-25) before M0 implementation.
+
+
+## Superseded note (2026-12-25)
+Phase-0 text above is historical. Current state: 0.4.1-rc2, see root IMPLEMENTATION-STATUS.md and docs/PARITY-MATRIX-M4.md. Runtime NOT_RUN, parity 0/18, M8 not approved, M9 forbidden.

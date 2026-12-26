@@ -1,6 +1,10 @@
 package com.arzh.vexor.feature.ui;
 
+import com.arzh.vexor.config.ConfigWriteLogic;
 import com.arzh.vexor.config.VexorConfig;
+import com.arzh.vexor.feature.adaptive.AdaptiveEngine;
+import com.arzh.vexor.feature.adaptive.AdaptiveLogic;
+import com.arzh.vexor.feature.adaptive.PresetLogic;
 import com.arzh.vexor.feature.ui.SettingsLogic.Kind;
 import com.arzh.vexor.feature.ui.SettingsLogic.OptionDef;
 import com.arzh.vexor.feature.ui.SettingsLogic.Tab;
@@ -26,15 +30,14 @@ import net.minecraft.network.chat.Component;
  * widgets. Behaviour only is familiar: tabs, toggles, sliders, search and
  * autosave.
  *
- * <p><b>Autosave, honestly:</b> every change is written straight into the
- * {@code VexorConfig} volatile snapshot, so it applies live in this
- * session. The TOML config files are <em>not</em> written:
- * {@code VexorConfig} keeps its spec values private and exposes no save
- * handle, so persisting from here would mean guessing at NeoForge
- * internals. A restart, or a config reload firing
- * {@code VexorConfig.refresh()}, re-reads the TOML and overwrites edits
- * made on this screen. The footer says so in-game. Wiring real TOML
- * persistence needs a small setter/save API on {@code VexorConfig} first.
+ * <p><b>Autosave:</b> every change is written into the
+ * {@code VexorConfig} volatile snapshot (applies live) and persisted
+ * per-field to the TOML config via {@code VexorConfig.persistField} —
+ * never wholesale, so unrelated fields and external edits are not
+ * overwritten. Slider writes are debounced
+ * ({@link ConfigWriteLogic.Debouncer}); closing the screen flushes any
+ * pending field. The Adaptive tab stages a preset diff first and only
+ * applies on Confirm, with Undo restoring the previous values.
  *
  * <p>Safe mode and the early kill list still win over these switches
  * ({@code VexorConfig.moduleAllowed}); a blocked row is labelled as such
@@ -44,10 +47,8 @@ import net.minecraft.network.chat.Component;
  * changes the local snapshot.
  *
  * <p>Client-only class: never reference it from common code, or a
- * dedicated server will try to load client classes. It is not yet
- * reachable in-game — registration (mod-list config screen factory and/or
- * a keybinding, from a client-only init path) is a separate step that
- * this file deliberately does not smuggle in.
+ * dedicated server will try to load client classes. Registered as the
+ * mod-list config screen from {@code VexorClientMod}.
  */
 public final class VexorSettingsScreen extends Screen {
 
@@ -85,6 +86,14 @@ public final class VexorSettingsScreen extends Screen {
     private Object lastFocused;
     private boolean whitelistDirty;
     private long whitelistEditedMs;
+    private final ConfigWriteLogic.Debouncer writeDebouncer =
+            new ConfigWriteLogic.Debouncer();
+    private final List<Button> adaptiveButtons = new ArrayList<>();
+    private List<String> adaptiveLines = List.of(
+            "Adaptive: analyse this PC and modpack, then pick",
+            "Fastest, Balanced or Best Video. You see the exact",
+            "diff first; nothing applies until Confirm. Undo",
+            "restores the previous VEXOR settings.");
 
     // Layout, recomputed in init() (also on resize).
     private int panelX;
@@ -140,7 +149,7 @@ public final class VexorSettingsScreen extends Screen {
             case "block_entity_draw_distance" ->
                     VexorConfig.blockEntityDrawDistance = values.blockEntityDrawDistance();
             case "distance_whitelist" ->
-                    VexorConfig.distanceWhitelist = Set.copyOf(values.distanceWhitelist());
+                    VexorConfig.setDistanceWhitelist(values.distanceWhitelist());
             case "hide_backs" -> VexorConfig.hideBacks = values.hideBacks();
             case "skip_empty_particles" ->
                     VexorConfig.skipEmptyParticles = values.skipEmptyParticles();
@@ -158,10 +167,24 @@ public final class VexorSettingsScreen extends Screen {
         }
     }
 
+    /** Immediate per-field save (toggles, text, reset). */
     private void applyChange(String id, String statusText) {
         writeField(id);
-        VexorConfig.persist();
+        VexorConfig.persistField(id);
         status = statusText;
+    }
+
+    /** Slider save: live now, TOML write debounced per field. */
+    private void applySliderChange(String id, String statusText) {
+        writeField(id);
+        writeDebouncer.mark(id, System.currentTimeMillis());
+        status = statusText;
+    }
+
+    private void flushPendingWrites() {
+        for (String id : writeDebouncer.drainAll()) {
+            VexorConfig.persistField(id);
+        }
     }
 
     // ------------------------------------------------------------------
@@ -279,7 +302,12 @@ public final class VexorSettingsScreen extends Screen {
         flushWhitelist();
         for (Row row : rows) removeWidget(row.widget());
         rows.clear();
+        for (Button b : adaptiveButtons) removeWidget(b);
+        adaptiveButtons.clear();
         whitelistBox = null;
+        if (selectedTab == Tab.ADAPTIVE && query.isBlank()) {
+            buildAdaptiveButtons();
+        }
 
         int controlX = panelX + panelWidth - 12 - controlWidth - 8;
         for (OptionDef def : visibleOptions()) {
@@ -297,6 +325,64 @@ public final class VexorSettingsScreen extends Screen {
         positionRows();
     }
 
+
+    /** Adaptive tab: analyse, stage a preset diff, confirm, undo. */
+    private void buildAdaptiveButtons() {
+        int innerX = panelX + 12;
+        int innerWidth = panelWidth - 24;
+        int w = (innerWidth - 8) / 2;
+        String[] labels = {"Analyse PC + modpack", "Fastest", "Balanced",
+                "Best Video", "Confirm apply", "Undo last apply"};
+        for (int i = 0; i < labels.length; i++) {
+            int x = innerX + (i % 2) * (w + 8);
+            int y = listTop + 6 + (i / 2) * 26;
+            final int index = i;
+            Button button = Button.builder(Component.literal(labels[i]),
+                    b -> adaptiveAction(index))
+                    .bounds(x, y, w, CONTROL_HEIGHT)
+                    .build();
+            adaptiveButtons.add(addRenderableWidget(button));
+        }
+    }
+
+    private void adaptiveAction(int index) {
+        switch (index) {
+            case 0 -> adaptiveLines = AdaptiveEngine.analyse().summaryLines();
+            case 1 -> stageAdaptive(PresetLogic.Preset.BEST_FPS);
+            case 2 -> stageAdaptive(PresetLogic.Preset.BALANCED);
+            case 3 -> stageAdaptive(PresetLogic.Preset.BEST_LOOK);
+            case 4 -> {
+                adaptiveLines = AdaptiveEngine.confirm();
+                values = readSnapshot();
+            }
+            case 5 -> {
+                adaptiveLines = AdaptiveEngine.undo();
+                values = readSnapshot();
+            }
+            default -> { }
+        }
+        status = "Adaptive";
+    }
+
+    private void stageAdaptive(PresetLogic.Preset preset) {
+        if (AdaptiveEngine.lastAnalysis() == null) {
+            AdaptiveEngine.analyse();
+        }
+        List<AdaptiveLogic.Change> diff = AdaptiveEngine.stage(preset);
+        List<String> lines = new ArrayList<>();
+        if (diff.isEmpty()) {
+            lines.add(preset.displayName()
+                    + " already matches your current VEXOR settings.");
+            lines.add("Nothing to apply.");
+        } else {
+            lines.add(preset.displayName() + " would change:");
+            for (AdaptiveLogic.Change c : diff) lines.add("  " + c.line());
+            lines.add("Press Confirm apply to write these VEXOR settings");
+            lines.add("(saved per-field). Nothing has changed yet.");
+        }
+        adaptiveLines = lines;
+    }
+
     private Button toggleButton(OptionDef def, int x) {
         Button button = Button.builder(
                         Component.literal(SettingsLogic.formatBool(
@@ -307,7 +393,7 @@ public final class VexorSettingsScreen extends Screen {
                             b.setMessage(Component.literal(SettingsLogic.formatBool(next)));
                             applyChange(def.id(),
                                     def.label() + ": " + SettingsLogic.formatBool(next)
-                                            + " (live, this session)");
+                                            + " (live, saved)");
                         })
                 .bounds(x, listTop, controlWidth, CONTROL_HEIGHT)
                 .build();
@@ -339,7 +425,7 @@ public final class VexorSettingsScreen extends Screen {
         values = SettingsLogic.withWhitelist(values, SettingsLogic.parseWhitelist(text));
         int dropped = SettingsLogic.whitelistDroppedCount(text);
         applyChange("distance_whitelist",
-                "Always-draw list saved (live, this session)"
+                "Always-draw list saved"
                         + (dropped > 0 ? " — " + dropped + " invalid entr"
                                 + (dropped == 1 ? "y" : "ies") + " ignored" : ""));
     }
@@ -348,9 +434,12 @@ public final class VexorSettingsScreen extends Screen {
         flushWhitelist();
         List<OptionDef> shown = visibleOptions();
         values = SettingsLogic.withDefaults(values, shown);
-        for (OptionDef def : shown) writeField(def.id());
+        for (OptionDef def : shown) {
+            writeField(def.id());
+            VexorConfig.persistField(def.id());
+        }
         status = "Reset " + shown.size() + " shown setting"
-                + (shown.size() == 1 ? "" : "s") + " to defaults (live, this session).";
+                + (shown.size() == 1 ? "" : "s") + " to defaults (live, saved).";
         buildRows();
     }
 
@@ -387,8 +476,8 @@ public final class VexorSettingsScreen extends Screen {
                 return;
             }
             values = SettingsLogic.withNumber(values, def.id(), next);
-            applyChange(def.id(), def.label() + ": "
-                    + SettingsLogic.formatNumber(def, next) + " (live, this session)");
+            applySliderChange(def.id(), def.label() + ": "
+                    + SettingsLogic.formatNumber(def, next) + " (live, saving)");
         }
     }
 
@@ -497,6 +586,10 @@ public final class VexorSettingsScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
+        for (String id : writeDebouncer.drainDue(System.currentTimeMillis(),
+                ConfigWriteLogic.DEFAULT_DEBOUNCE_MS)) {
+            VexorConfig.persistField(id);
+        }
         if (whitelistDirty && SettingsLogic.autosaveDue(true, whitelistEditedMs,
                 System.currentTimeMillis(), WHITELIST_AUTOSAVE_DELAY_MS)) {
             flushWhitelist();
@@ -546,7 +639,7 @@ public final class VexorSettingsScreen extends Screen {
         // Header.
         graphics.drawString(this.font, "VEXOR Settings", panelX + 12, panelY + 10,
                 TEXT_MAIN, true);
-        String sessionNote = "live - this session only";
+        String sessionNote = "live - saved per setting";
         graphics.drawString(this.font, sessionNote,
                 panelX + panelWidth - 12 - this.font.width(sessionNote), panelY + 10,
                 ACCENT, false);
@@ -574,7 +667,16 @@ public final class VexorSettingsScreen extends Screen {
         OptionDef hovered = null;
 
         graphics.enableScissor(panelX + 1, listTop, panelX + panelWidth - 1, listBottom);
-        if (rows.isEmpty()) {
+        if (selectedTab == Tab.ADAPTIVE && query.isBlank()) {
+            int lineY = listTop + 92;
+            for (String line : adaptiveLines) {
+                if (lineY + 10 > listBottom) break;
+                graphics.drawString(this.font,
+                        this.font.plainSubstrByWidth(line, panelWidth - 24),
+                        panelX + 12, lineY, TEXT_MAIN, false);
+                lineY += 12;
+            }
+        } else if (rows.isEmpty()) {
             graphics.drawCenteredString(this.font, "No settings match \"" + query + "\"",
                     panelX + panelWidth / 2, listTop + 16, TEXT_DIM);
         }
@@ -639,8 +741,7 @@ public final class VexorSettingsScreen extends Screen {
     private void renderFooter(GuiGraphics graphics) {
         int changed = SettingsLogic.changedCount(values);
         String text = status + "  (" + changed + " changed from default"
-                + (changed == 1 ? "" : "s") + "; * marks them. "
-                + "Restart reloads the config file.)";
+                + (changed == 1 ? "" : "s") + "; * marks them.)";
         int maxWidth = Math.max(0, panelWidth - 24 - 178);
         graphics.drawString(this.font,
                 this.font.plainSubstrByWidth(text, maxWidth),
@@ -660,6 +761,7 @@ public final class VexorSettingsScreen extends Screen {
     @Override
     public void onClose() {
         flushWhitelist();
+        flushPendingWrites();
         if (this.minecraft != null) {
             this.minecraft.setScreen(parent);
         }
@@ -668,6 +770,7 @@ public final class VexorSettingsScreen extends Screen {
     @Override
     public void removed() {
         flushWhitelist();
+        flushPendingWrites();
         super.removed();
     }
 }

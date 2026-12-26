@@ -76,7 +76,50 @@ public final class OcclusionLogic {
         return false;
     }
 
-    /** Five sample points: centre plus four inset mid-height corners. */
+    /** Sample points per entity in the flat buffer form. */
+    public static final int SAMPLE_COUNT = 7;
+
+    /**
+     * Allocation-free form of {@link #samplesFor}: fills a caller-owned
+     * buffer of at least {@code SAMPLE_COUNT * 3} doubles (x,y,z triples)
+     * and returns the sample count. The render hot path reuses one buffer
+     * instead of allocating a double[7][3] per check.
+     */
+    public static int fillSamples(double[] out, double minX, double minY, double minZ,
+                                  double maxX, double maxY, double maxZ) {
+        double insetX = (maxX - minX) * 0.15, insetZ = (maxZ - minZ) * 0.15;
+        double midY = (minY + maxY) / 2.0;
+        double lowY = minY + (maxY - minY) * 0.1, highY = minY + (maxY - minY) * 0.9;
+        double cx = (minX + maxX) / 2.0, cz = (minZ + maxZ) / 2.0;
+        out[0] = cx; out[1] = midY; out[2] = cz;
+        out[3] = minX + insetX; out[4] = midY; out[5] = minZ + insetZ;
+        out[6] = maxX - insetX; out[7] = midY; out[8] = minZ + insetZ;
+        out[9] = minX + insetX; out[10] = midY; out[11] = maxZ - insetZ;
+        out[12] = maxX - insetX; out[13] = midY; out[14] = maxZ - insetZ;
+        out[15] = cx; out[16] = lowY; out[17] = cz;
+        out[18] = cx; out[19] = highY; out[20] = cz;
+        return SAMPLE_COUNT;
+    }
+
+    /** Flat-buffer form of {@link #allSamplesBlocked}; same fail-open rules. */
+    public static boolean allSamplesBlockedFlat(BlockProbe probe,
+                                                double camX, double camY, double camZ,
+                                                double[] flatSamples, int sampleCount) {
+        if (probe == null || flatSamples == null || sampleCount <= 0
+                || flatSamples.length < sampleCount * 3) return false;
+        if (!Double.isFinite(camX) || !Double.isFinite(camY) || !Double.isFinite(camZ)) return false;
+        if (probe.probe(floor(camX), floor(camY), floor(camZ)) == BlockKind.OPAQUE_FULL_CUBE) {
+            return false;
+        }
+        for (int i = 0; i < sampleCount; i++) {
+            double sx = flatSamples[i * 3], sy = flatSamples[i * 3 + 1], sz = flatSamples[i * 3 + 2];
+            if (!Double.isFinite(sx) || !Double.isFinite(sy) || !Double.isFinite(sz)) return false;
+            if (!rayBlocked(probe, camX, camY, camZ, sx, sy, sz)) return false;
+        }
+        return true;
+    }
+
+    /** Seven sample points: centre, four inset mid-height corners, low/high centre. */
     public static double[][] samplesFor(double minX, double minY, double minZ,
                                         double maxX, double maxY, double maxZ) {
         double insetX = (maxX - minX) * 0.15, insetZ = (maxZ - minZ) * 0.15;

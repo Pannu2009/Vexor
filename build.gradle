@@ -2,7 +2,7 @@ plugins {
     id 'java-library'
     id 'net.neoforged.moddev' version '2.0.148'
 }
-version = '0.4.0-rc1'
+version = '0.4.1-rc2'
 group = 'com.arzh.vexor'
 base { archivesName = 'vexor' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21) }
@@ -32,21 +32,47 @@ tasks.register('verifyJar') {
         assert tomlEntry != null : 'missing neoforge.mods.toml'
         def toml = zip.getInputStream(tomlEntry).text
         assert toml.count('[[mods]]') == 1 : 'exactly one [[mods]] required'
-        assert toml.contains('modId="vexor"')
-        assert !toml.toLowerCase().contains('provides') : 'no provides claims'
-        assert toml.contains('version="0.4.0-rc1"') : 'version must match metadata'
+        // Parse dependency blocks properly: an incompatible declaration
+        // mentioning sodium in modId/reason text is NOT Sodium
+        // impersonation. Only a provides key or bundled Sodium classes
+        // would be. Substring checks on the whole file false-positive on
+        // legitimate reason text, so they are not used.
+        assert !(toml =~ /(?m)^\s*provides\s*=/) : 'no provides claims'
+        def depBlocks = toml.split(/\[\[dependencies\.vexor\]\]/).drop(1)
+        def incompatible = depBlocks.collect { block ->
+            def id = (block =~ /modId="([^"]+)"/)
+            def type = (block =~ /type="([^"]+)"/)
+            (id.find() && type.find() && type.group(1) == 'incompatible') ? id.group(1) : null
+        }.findAll { it != null } as Set
+        // Must mirror CompatLogic HARD list exactly (single source of truth).
+        def expectedIncompatible = ['sodium', 'embeddium', 'rubidium', 'optifine',
+            'iris', 'oculus', 'euphoria_patcher', 'reeses_sodium_options',
+            'sodium_extra', 'chloride', 'saturn'] as Set
+        assert incompatible == expectedIncompatible :
+            "incompatible declarations ${incompatible} != CompatLogic HARD ${expectedIncompatible}"
+        // FEATURE_OVERLAP mods are gated at runtime, never loader-blocked.
+        ['entityculling', 'clumps', 'badoptimizations'].each {
+            assert !incompatible.contains(it) : "${it} must not be loader-blocked"
+        }
+        def modBlock = toml.split(/\[\[mods\]\]/)[1]
+        assert modBlock.contains('modId="vexor"') : 'modId must be vexor'
+        assert modBlock.contains("version=\"${project.version}\"") :
+            'toml version must match project version'
         assert names.contains('vexor.mixins.json') : 'mixin config missing'
         assert names.contains('LICENSE') : 'LICENSE missing from jar'
         ['EntityRenderDispatcherMixin','BlockEntityRenderDispatcherMixin','ParticleEngineMixin','AbstractClientPlayerMixin','TutorialMixin','ToastComponentMixin','LevelRendererMixin','ExperienceOrbAccessor'].each {
             assert names.contains('com/arzh/vexor/mixin/' + it + '.class') : "mixin class missing ${it}" }
+        ['VexorMod','VexorClientMod','feature/adaptive/AdaptiveEngine',
+         'feature/adaptive/AdaptiveLogic','feature/compat/CompatLogic',
+         'feature/culling/OcclusionBudget','config/ConfigWriteLogic',
+         'diagnostics/MixinDiagnostics'].each {
+            assert names.contains('com/arzh/vexor/' + it + '.class') : "class missing ${it}" }
         assert !names.any { it.startsWith('net/caffeinemc/') } : 'no Sodium classes'
-        assert toml.contains('modId="sodium"') && toml.contains('type="incompatible"')
-        assert names.contains('com/arzh/vexor/VexorMod.class')
         def sha = java.security.MessageDigest.getInstance('SHA-256')
             .digest(jarFile.bytes).encodeHex().toString()
         println "verifyJar OK ${jarFile.name} ${jarFile.length()} bytes sha256=${sha}"
         new File(layout.buildDirectory.get().asFile, 'verify-jar.txt').text =
-            "file=${jarFile.name}\nbytes=${jarFile.length()}\nsha256=${sha}\nentries=${names.size()}\n"
+            "file=${jarFile.name}\nbytes=${jarFile.length()}\nsha256=${sha}\nentries=${names.size()}\nversion=${project.version}\n"
     }
 }
 tasks.named('processResources') { from('LICENSE') { into '' } }

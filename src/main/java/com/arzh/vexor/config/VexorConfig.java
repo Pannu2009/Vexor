@@ -102,6 +102,9 @@ public final class VexorConfig {
 
     private static volatile boolean safeMode;
     private static volatile Set<String> killedModules = Set.of();
+    private static volatile Set<String> compatGatedModules = Set.of();
+    /** Parsed whitelist for allocation-free hot-path lookup (no id.toString()). */
+    public static volatile Set<net.minecraft.resources.ResourceLocation> distanceWhitelistIds = Set.of();
 
     private VexorConfig() {}
 
@@ -110,9 +113,31 @@ public final class VexorConfig {
         killedModules = killed == null ? Set.of() : Set.copyOf(killed);
     }
 
-    /** Feature gate: safe mode and early kill beat every config toggle. */
+    /** Set whitelist snapshot + parsed ids together (settings screen). */
+    public static void setDistanceWhitelist(Set<String> ids) {
+        distanceWhitelist = ids == null ? Set.of() : Set.copyOf(ids);
+        java.util.HashSet<net.minecraft.resources.ResourceLocation> parsed = new java.util.HashSet<>();
+        for (String id : distanceWhitelist) {
+            net.minecraft.resources.ResourceLocation rl =
+                    net.minecraft.resources.ResourceLocation.tryParse(id);
+            if (rl != null) parsed.add(rl);
+        }
+        distanceWhitelistIds = Set.copyOf(parsed);
+    }
+
+    /** Compat overlap gates (see CompatLogic): gated VEXOR modules stay off. */
+    public static void setCompatGates(Set<String> gatedModules) {
+        compatGatedModules = gatedModules == null ? Set.of() : Set.copyOf(gatedModules);
+    }
+
+    public static Set<String> compatGatedModules() {
+        return compatGatedModules;
+    }
+
+    /** Feature gate: safe mode, early kill and compat overlap beat config. */
     public static boolean moduleAllowed(String moduleId) {
-        return !safeMode && !killedModules.contains(moduleId);
+        return !safeMode && !killedModules.contains(moduleId)
+                && !compatGatedModules.contains(moduleId);
     }
 
     /** Re-read specs into the snapshot; unloaded specs keep prior values. */
@@ -129,6 +154,13 @@ public final class VexorConfig {
             if (!id.isEmpty()) parsed.add(id);
         }
         distanceWhitelist = Set.copyOf(parsed);
+        java.util.HashSet<net.minecraft.resources.ResourceLocation> ids = new java.util.HashSet<>();
+        for (String id : parsed) {
+            net.minecraft.resources.ResourceLocation rl =
+                    net.minecraft.resources.ResourceLocation.tryParse(id);
+            if (rl != null) ids.add(rl);
+        }
+        distanceWhitelistIds = Set.copyOf(ids);
         }
         hideBacks = read(HIDE_BACKS::get, hideBacks);
         skipEmptyParticles = read(SKIP_EMPTY_PARTICLES::get, skipEmptyParticles);
@@ -142,24 +174,44 @@ public final class VexorConfig {
         xpMaxValue = read(XP_MAX_VALUE::get, xpMaxValue);
     }
 
-    /** Persist snapshot back to TOML specs; unloaded specs are skipped. */
-    public static void persist() {
-        write(() -> VERBOSE_LOGGING.set(verboseLogging));
-        write(() -> HIDE_BEHIND_WALLS.set(hideBehindWalls));
-        write(() -> ENTITY_DRAW_DISTANCE.set(entityDrawDistance));
-        write(() -> BLOCK_ENTITY_DRAW_DISTANCE.set(blockEntityDrawDistance));
-        write(() -> DISTANCE_WHITELIST.set(String.join(",", distanceWhitelist)));
-        write(() -> HIDE_BACKS.set(hideBacks));
-        write(() -> SKIP_EMPTY_PARTICLES.set(skipEmptyParticles));
-        write(() -> SKIP_TUTORIAL.set(skipTutorial));
-        write(() -> SKIP_FOV_EFFECT_WHEN_OFF.set(skipFovEffectWhenOff));
-        write(() -> HIDE_POPUPS.set(hidePopups));
-        write(() -> SHOW_RAIN_AND_SNOW.set(showRainAndSnow));
-        write(() -> PARTICLE_CAP_PER_50MS.set(particleCapPer50ms));
-        write(() -> MERGE_XP_ORBS.set(mergeXpOrbs));
-        write(() -> XP_MERGE_RADIUS.set(xpMergeRadius));
-        write(() -> XP_MAX_VALUE.set(xpMaxValue));
+    /**
+     * Persist ONE field from the snapshot to its TOML spec value. There is
+     * deliberately no wholesale persist: writing every field because one
+     * slider moved could overwrite a config reload (or a hand edit) that
+     * landed while the settings screen was open. Slider writes are
+     * debounced by the screen via {@link ConfigWriteLogic.Debouncer};
+     * each due field is written exactly once through here. Unloaded specs
+     * are skipped (the live snapshot still applies this session).
+     *
+     * @param fieldId settings-catalogue id, e.g. "entity_draw_distance"
+     * @return false for an unknown field id
+     */
+    public static boolean persistField(String fieldId) {
+        if (fieldId == null) return false;
+        switch (fieldId) {
+            case "verbose_logging" -> write(() -> VERBOSE_LOGGING.set(verboseLogging));
+            case "hide_behind_walls" -> write(() -> HIDE_BEHIND_WALLS.set(hideBehindWalls));
+            case "entity_draw_distance" -> write(() -> ENTITY_DRAW_DISTANCE.set(entityDrawDistance));
+            case "block_entity_draw_distance" ->
+                    write(() -> BLOCK_ENTITY_DRAW_DISTANCE.set(blockEntityDrawDistance));
+            case "distance_whitelist" ->
+                    write(() -> DISTANCE_WHITELIST.set(String.join(",", distanceWhitelist)));
+            case "hide_backs" -> write(() -> HIDE_BACKS.set(hideBacks));
+            case "skip_empty_particles" -> write(() -> SKIP_EMPTY_PARTICLES.set(skipEmptyParticles));
+            case "skip_tutorial" -> write(() -> SKIP_TUTORIAL.set(skipTutorial));
+            case "skip_fov_effect_when_off" ->
+                    write(() -> SKIP_FOV_EFFECT_WHEN_OFF.set(skipFovEffectWhenOff));
+            case "hide_popups" -> write(() -> HIDE_POPUPS.set(hidePopups));
+            case "show_rain_and_snow" -> write(() -> SHOW_RAIN_AND_SNOW.set(showRainAndSnow));
+            case "particle_cap" -> write(() -> PARTICLE_CAP_PER_50MS.set(particleCapPer50ms));
+            case "merge_xp_orbs" -> write(() -> MERGE_XP_ORBS.set(mergeXpOrbs));
+            case "xp_merge_radius" -> write(() -> XP_MERGE_RADIUS.set(xpMergeRadius));
+            case "xp_max_value" -> write(() -> XP_MAX_VALUE.set(xpMaxValue));
+            default -> { return false; }
+        }
+        return true;
     }
+
     private static void write(Runnable r){ try{r.run();}catch(RuntimeException|LinkageError ignored){} }
     private static <T> T read(Supplier<T> getter, T fallback) {
         try {

@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Pure preset values: Best FPS, Balanced and Best Look.
+ * Pure preset values: Fastest (Best FPS), Balanced and Best Video (Best Look).
  *
  * <p>Values only — this class reads and writes no config and touches no
  * Minecraft types, so a caller decides how (and whether) to apply them.
@@ -18,11 +18,15 @@ import java.util.Optional;
  */
 public final class PresetLogic {
 
-    /** The three presets, cheapest first. */
+    /** The three presets, cheapest first. Display names: Fastest / Balanced / Best Video. */
     public enum Preset {
-        BEST_FPS,
-        BALANCED,
-        BEST_LOOK
+        BEST_FPS("Fastest"),
+        BALANCED("Balanced"),
+        BEST_LOOK("Best Video");
+
+        private final String displayName;
+        Preset(String displayName) { this.displayName = displayName; }
+        public String displayName() { return displayName; }
     }
 
     /** Vanilla particle setting, cheapest first. */
@@ -164,7 +168,7 @@ public final class PresetLogic {
         return switch (key) {
             case "bestfps", "fps", "fastest", "performance" -> Optional.of(Preset.BEST_FPS);
             case "balanced", "balance" -> Optional.of(Preset.BALANCED);
-            case "bestlook", "look", "quality", "bestquality" -> Optional.of(Preset.BEST_LOOK);
+            case "bestlook", "look", "quality", "bestquality", "bestvideo", "video" -> Optional.of(Preset.BEST_LOOK);
             default -> Optional.empty();
         };
     }

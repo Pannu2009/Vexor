@@ -37,13 +37,25 @@ public final class ModuleRegistry {
 
     /** Init in registration order. Core failure is loud; non-core failure is isolated. */
     public void initAll(Side physicalSide, java.util.Set<String> killedIds) {
+        java.util.Map<String, String> reasons = new java.util.HashMap<>();
+        for (String id : killedIds) reasons.put(id, "killed by early config");
+        initAll(physicalSide, reasons);
+    }
+
+    /**
+     * Init with an explicit disabled-reason per module id, so registry
+     * reporting says WHY a module is off (safe mode vs early kill vs
+     * compat overlap) instead of one generic label for all three.
+     */
+    public void initAll(Side physicalSide, java.util.Map<String, String> disabledReasons) {
+        java.util.Set<String> killedIds = disabledReasons.keySet();
         for (VexorModule m : modules.values()) {
             if (m.side() != Side.BOTH && m.side() != physicalSide) {
                 set(m.id(), State.DISABLED, Health.DISABLED, "wrong side");
                 continue;
             }
             if (killedIds.contains(m.id()) && !m.core()) {
-                set(m.id(), State.DISABLED, Health.DISABLED, "killed by early config");
+                set(m.id(), State.DISABLED, Health.DISABLED, disabledReasons.get(m.id()));
                 continue;
             }
             for (String dep : m.dependencies()) {

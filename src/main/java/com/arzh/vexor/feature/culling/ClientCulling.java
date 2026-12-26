@@ -36,6 +36,24 @@ public final class ClientCulling {
     private static final double OCCLUSION_MIN_DISTANCE_SQ = 64.0; // within 8 blocks: always draw
     private static final int MAX_OCCLUSION_CHECKS_PER_FRAME = 48;
     private static final long RECHECK_TICKS = 4;
+    /** Rotating-priority probe budget: no entity starves forever. */
+    private static final OcclusionBudget BUDGET =
+            new OcclusionBudget(MAX_OCCLUSION_CHECKS_PER_FRAME, 8_000_000L);
+    /** Reusable sample buffer + probe: no per-check allocation. */
+    private static final double[] SAMPLE_BUFFER =
+            new double[OcclusionLogic.SAMPLE_COUNT * 3];
+    private static final BlockPos.MutableBlockPos PROBE_POS = new BlockPos.MutableBlockPos();
+    private static Level probeLevel;
+    private static final OcclusionLogic.BlockProbe PROBE = (x, y, z) -> {
+        PROBE_POS.set(x, y, z);
+        if (!probeLevel.hasChunkAt(PROBE_POS)) return OcclusionLogic.BlockKind.UNKNOWN;
+        BlockState state = probeLevel.getBlockState(PROBE_POS);
+        boolean opaqueFullCube = state.isSolidRender(probeLevel, PROBE_POS)
+                && state.isCollisionShapeFullBlock(probeLevel, PROBE_POS)
+                && state.getLightBlock(probeLevel, PROBE_POS) >= 15;
+        return opaqueFullCube ? OcclusionLogic.BlockKind.OPAQUE_FULL_CUBE
+                : OcclusionLogic.BlockKind.OPEN;
+    };
 
     private record Cached(boolean hidden, long tick, double camX, double camY, double camZ,
                           double entX, double entY, double entZ) {}
@@ -43,8 +61,6 @@ public final class ClientCulling {
     private static final Map<Integer, Cached> occlusionCache = new HashMap<>();
     private static final Map<Integer, Boolean> entityDistanceState = new HashMap<>();
     private static final Map<Long, Boolean> blockEntityDistanceState = new HashMap<>();
-    private static long frameWindowStartNanos;
-    private static int checksThisFrame;
     private static boolean errorLogged;
     private static java.lang.ref.WeakReference<Level> lastLevelRef;
 
@@ -102,8 +118,7 @@ public final class ClientCulling {
                     || VexorConfig.blockEntityDrawDistance <= 0) return false;
             net.minecraft.resources.ResourceLocation beId = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType());
             if (whitelisted(beId)) return false;
-            if (beId != null && (beId.getPath().equals("beacon") || beId.getPath().equals("end_gateway")
-                    || beId.getPath().equals("end_portal") || beId.getPath().equals("conduit"))) return false;
+            if (beId != null && isExemptBlockEntity(beId.getPath())) return false;
             Minecraft mc = Minecraft.getInstance();
             if (mc.level == null) return false;
             if (lastLevelRef == null || lastLevelRef.get() != mc.level) { lastLevelRef = new java.lang.ref.WeakReference<>(mc.level); occlusionCache.clear(); entityDistanceState.clear(); blockEntityDistanceState.clear(); }
@@ -125,19 +140,45 @@ public final class ClientCulling {
         }
     }
 
-    /** Players, glowing, named, bosses, projectiles, TNT and vehicles always draw. */
+    /**
+     * Always draw: players, bosses/end crystals, projectiles, primed TNT,
+     * vehicles and anything ridden/riding/controlling, leashed mobs,
+     * glowing or named entities, and short-lived/decorative entities whose
+     * disappearance would be obvious or confusing (items, XP orbs, falling
+     * blocks, area clouds, lightning, displays, markers, interactions).
+     */
     static boolean isExempt(Entity e) {
         return e instanceof Player
                 || e instanceof EnderDragon || e instanceof WitherBoss
+                || e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal
                 || e instanceof Projectile || e instanceof PrimedTnt
                 || e instanceof Boat || e instanceof AbstractMinecart
+                || e instanceof net.minecraft.world.entity.item.ItemEntity
+                || e instanceof net.minecraft.world.entity.ExperienceOrb
+                || e instanceof net.minecraft.world.entity.item.FallingBlockEntity
+                || e instanceof net.minecraft.world.entity.AreaEffectCloud
+                || e instanceof net.minecraft.world.entity.LightningBolt
+                || e instanceof net.minecraft.world.entity.Display
+                || e instanceof net.minecraft.world.entity.Marker
+                || e instanceof net.minecraft.world.entity.Interaction
                 || e.isCurrentlyGlowing()
-                || e.hasCustomName() || e.isPassenger() || !e.getPassengers().isEmpty()
-                || e instanceof net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+                || e.hasCustomName() || e.isCustomNameVisible()
+                || e.isPassenger() || !e.getPassengers().isEmpty()
+                || e.isVehicle() || e.getControllingPassenger() != null
+                || (e instanceof net.minecraft.world.entity.Mob mob && mob.isLeashed());
+    }
+
+    /** Block entities that always draw: beacons, portals/gateways, conduits, spawners. */
+    static boolean isExemptBlockEntity(String path) {
+        return switch (path) {
+            case "beacon", "end_gateway", "end_portal", "conduit", "spawner" -> true;
+            default -> false;
+        };
     }
 
     private static boolean whitelisted(net.minecraft.resources.ResourceLocation id) {
-        return id != null && VexorConfig.distanceWhitelist.contains(id.toString());
+        // Parsed-id set: no id.toString() allocation on the hot path.
+        return id != null && VexorConfig.distanceWhitelistIds.contains(id);
     }
 
     private static boolean occluded(Level level, Entity entity, Vec3 cam) {
@@ -152,37 +193,19 @@ public final class ClientCulling {
             if (!moved && age < RECHECK_TICKS + (entity.getId() & 3)) return cached.hidden();
             if (age < 0) { occlusionCache.remove(entity.getId()); return false; }
         }
-        if (!budgetAvailable()) {
+        if (!BUDGET.tryAcquire(entity.getId(), System.nanoTime())) {
             return false; // no budget: fail open, never stale-hidden
         }
         AABB box = entity.getBoundingBox();
-        double[][] samples = OcclusionLogic.samplesFor(box.minX, box.minY, box.minZ,
-                box.maxX, box.maxY, box.maxZ);
-        BlockPos.MutableBlockPos probePos = new BlockPos.MutableBlockPos();
-        OcclusionLogic.BlockProbe probe = (x, y, z) -> {
-            probePos.set(x, y, z);
-            if (!level.hasChunkAt(probePos)) return OcclusionLogic.BlockKind.UNKNOWN;
-            BlockState state = level.getBlockState(probePos);
-            boolean opaqueFullCube = state.isSolidRender(level, probePos)
-                    && state.isCollisionShapeFullBlock(level, probePos)
-                    && state.getLightBlock(level, probePos) >= 15;
-            return opaqueFullCube ? OcclusionLogic.BlockKind.OPAQUE_FULL_CUBE
-                    : OcclusionLogic.BlockKind.OPEN;
-        };
-        boolean hidden = OcclusionLogic.allSamplesBlocked(probe, cam.x, cam.y, cam.z, samples);
+        int sampleCount = OcclusionLogic.fillSamples(SAMPLE_BUFFER,
+                box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ);
+        probeLevel = level;
+        boolean hidden = OcclusionLogic.allSamplesBlockedFlat(PROBE, cam.x, cam.y, cam.z,
+                SAMPLE_BUFFER, sampleCount);
         if (occlusionCache.size() > 8192) occlusionCache.clear();
         occlusionCache.put(entity.getId(), new Cached(hidden, tick, cam.x, cam.y, cam.z,
                 entity.getX(), entity.getY(), entity.getZ()));
         return hidden;
-    }
-
-    private static boolean budgetAvailable() {
-        long now = System.nanoTime();
-        if (now - frameWindowStartNanos > 8_000_000L) {
-            frameWindowStartNanos = now;
-            checksThisFrame = 0;
-        }
-        return ++checksThisFrame <= MAX_OCCLUSION_CHECKS_PER_FRAME;
     }
 
     private static double distSq(double x1, double y1, double z1, double x2, double y2, double z2) {

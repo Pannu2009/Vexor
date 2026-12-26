@@ -1,6 +1,7 @@
 package com.arzh.vexor.mixin;
 
 import com.arzh.vexor.config.VexorConfig;
+import com.arzh.vexor.diagnostics.MixinDiagnosticsLog;
 import com.arzh.vexor.feature.skips.SkipLogic;
 import com.arzh.vexor.feature.visual.ParticleCapLogic;
 import net.minecraft.client.particle.Particle;
@@ -18,6 +19,7 @@ public abstract class ParticleEngineMixin {
     @Inject(method = "add(Lnet/minecraft/client/particle/Particle;)V",
             at = @At("HEAD"), cancellable = true)
     private void vexor$skipEmptyParticle(Particle particle, CallbackInfo ci) {
+        MixinDiagnosticsLog.mark("ParticleEngineMixin");
         if (particle == null) {
             if (VexorConfig.moduleAllowed("small-skips") && VexorConfig.skipEmptyParticles) ci.cancel();
             return;

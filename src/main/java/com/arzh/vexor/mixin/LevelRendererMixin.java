@@ -1,6 +1,7 @@
 package com.arzh.vexor.mixin;
 
 import com.arzh.vexor.config.VexorConfig;
+import com.arzh.vexor.diagnostics.MixinDiagnosticsLog;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import org.spongepowered.asm.mixin.Mixin;
@@ -15,6 +16,7 @@ public abstract class LevelRendererMixin {
             at = @At("HEAD"), cancellable = true)
     private void vexor$hideRainAndSnow(LightTexture lightTexture, float partialTick,
                                        double camX, double camY, double camZ, CallbackInfo ci) {
+        MixinDiagnosticsLog.mark("LevelRendererMixin");
         if (VexorConfig.moduleAllowed("popups-weather") && !VexorConfig.showRainAndSnow) {
             ci.cancel();
         }

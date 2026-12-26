@@ -1,5 +1,8 @@
 name: build
 on: [push, pull_request]
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -25,7 +28,8 @@ jobs:
       - name: Upload CI artifact (not a public release)
         uses: actions/upload-artifact@v4
         with:
-          name: vexor-m3-ci
+          name: vexor-ci
           path: |
             src/build/libs/*.jar
             src/build/verify-jar.txt
+          if-no-files-found: error

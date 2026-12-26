@@ -106,3 +106,29 @@ instead of crashing — runtime boot must confirm each feature actually fires.
 
 ## 0.1.1 independent-review fixes
 XP count preservation, displayTest, occlusion fail-open, cache level-clear, BE/named/passenger exemptions, LICENSE in jar. Runtime NOT_RUN.
+
+## Audit corrections 2026-12-25 (0.4.1-rc2, M8 RC NOT approved)
+- Verified remote history: 348767ca is in final history (head before
+  this pass), after 69b909ba and c60b71ff.
+- Compat single source (CompatLogic HARD == toml incompatibles,
+  overlaps gated at boot), verifyJar block parsing (incompatible
+  declaration is not Sodium impersonation; no provides key, no Sodium
+  classes), honest "no renderer replacement yet" wording.
+- XP invalid-count/overflow rejection, revalidation, destination
+  LOS/full-block safety, bounded rotating scan. Occlusion rotating
+  probe budget (no starvation), allocation-free samples/probe.
+  Per-field config persist + slider debounce (wholesale removed).
+  Safe-mode registry accuracy + per-module reasons. Expanded culling
+  exemptions. Mixin log-once diagnostics + /vexor diagnostics.
+  Worldgen bound docs/code agree (deferrable only).
+- Adaptive engine WIRED: hardware assessment, ModList per-mod
+  heuristic evaluation, Fastest/Balanced/Best Video, confirmation
+  diff, apply to VEXOR config only (per-field persist), undo +
+  persisted undo file; Adaptive settings tab + /vexor adaptive.
+  VRAM unknown/neutral; heuristic is not profiling.
+- Parity matrix: exactly 18 rows, disconnected = NOT_IMPLEMENTED,
+  renderer MISSING, light EXCLUDED v1, parity 0/18 accepted.
+- Majium Build 42 reference: filename inventory only (see
+  PROVENANCE.md exposure register); nothing copied/extracted.
+- Runtime NOT_RUN, benchmarks NOT_RUN (M1 BLOCKED), no FPS/
+  superiority/compatibility claims. M9 forbidden.

@@ -4,6 +4,8 @@ import com.arzh.vexor.config.EarlyConfig;
 import com.arzh.vexor.config.VexorConfig;
 import com.arzh.vexor.core.ModuleRegistry;
 import com.arzh.vexor.diagnostics.Diagnostics;
+import com.arzh.vexor.diagnostics.MixinDiagnosticsLog;
+import com.arzh.vexor.feature.compat.CompatLogic;
 import com.arzh.vexor.feature.xp.XpOrbMerger;
 import com.arzh.vexor.profiler.Profiler;
 import com.arzh.vexor.watchdog.Watchdog;
@@ -24,7 +26,7 @@ import net.neoforged.neoforge.event.tick.LevelTickEvent;
 import org.slf4j.Logger;
 
 /**
- * VEXOR M2+M3. M0 foundation plus the first feature set: entity occlusion
+ * VEXOR 0.4.1-rc2. M0 foundation plus the first feature set: entity occlusion
  * and distance culling, painting/item-frame back culling, small no-op skips,
  * popup/rain visual toggles, and server-side XP orb merging. Client features
  * live behind client-only mixins; common code never touches client classes.
@@ -33,7 +35,7 @@ import org.slf4j.Logger;
 @Mod(VexorMod.ID)
 public final class VexorMod {
     public static final String ID = "vexor";
-    public static final String VERSION = "0.4.0-rc1";
+    public static final String VERSION = "0.4.1-rc2";
     private static final Logger LOGGER = LogUtils.getLogger();
 
     private final ModuleRegistry registry = new ModuleRegistry();
@@ -61,19 +63,51 @@ public final class VexorMod {
         register("small-skips", ModuleRegistry.Side.CLIENT, false, () -> {});
         register("particle-cap", ModuleRegistry.Side.CLIENT, false, () -> {});
         register("popups-weather", ModuleRegistry.Side.CLIENT, false, () -> {});
+        register("adaptive", ModuleRegistry.Side.CLIENT, false, () -> {});
         register("xp-orb-merge", ModuleRegistry.Side.BOTH, false,
                 () -> NeoForge.EVENT_BUS.addListener(
                         (LevelTickEvent.Post e) -> XpOrbMerger.onLevelTick(e)));
 
+        // Compat overlap gating (CompatLogic is the single source of
+        // truth; HARD conflicts are loader-blocked via neoforge.mods.toml,
+        // FEATURE_OVERLAP mods gate the overlapping VEXOR modules here).
+        java.util.Set<String> compatGated = java.util.Set.of();
+        try {
+            java.util.List<String> presentIds = net.neoforged.fml.ModList.get().getMods()
+                    .stream().map(net.neoforged.neoforgespi.language.IModInfo::getModId).toList();
+            for (CompatLogic.Incompatibility conflict : CompatLogic.conflictsIn(presentIds)) {
+                LOGGER.warn("VEXOR compat: {} present ({}): {}", conflict.displayName(),
+                        conflict.severity(), conflict.reason());
+            }
+            compatGated = CompatLogic.gatedModulesIn(presentIds);
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.warn("VEXOR compat scan unavailable; no overlap gating applied", e);
+        }
+        VexorConfig.setCompatGates(compatGated);
+
         ModuleRegistry.Side side = FMLEnvironment.dist == Dist.CLIENT
                 ? ModuleRegistry.Side.CLIENT : ModuleRegistry.Side.SERVER;
-        Set<String> killed = early.safeMode()
-                ? Set.of("entity-occlusion", "distance-culling", "extra-culling",
-                        "small-skips", "popups-weather", "xp-orb-merge")
-                : early.killedModules();
-        registry.initAll(side, killed);
+        // Safe mode disables EVERY non-core module (particle-cap and
+        // adaptive included) and the registry must say so accurately.
+        java.util.Map<String, String> disabled = new java.util.LinkedHashMap<>();
+        if (early.safeMode()) {
+            for (String id : java.util.List.of("entity-occlusion", "distance-culling",
+                    "extra-culling", "small-skips", "particle-cap", "popups-weather",
+                    "adaptive", "xp-orb-merge")) {
+                disabled.put(id, "safe mode");
+            }
+        } else {
+            for (String id : early.killedModules()) {
+                disabled.put(id, "killed by early config");
+            }
+            for (String id : compatGated) {
+                disabled.putIfAbsent(id, "compat overlap gate");
+            }
+        }
+        registry.initAll(side, disabled);
         profiler.record(Profiler.Section.BOOT, System.nanoTime() - start);
         LOGGER.info(Diagnostics.of(VERSION, early, registry).summaryLine());
+        MixinDiagnosticsLog.logSummary("at mod construction; handlers observe as they run");
         if (early.verbose() || VexorConfig.verboseLogging) {
             registry.statuses().forEach(s -> LOGGER.info("module {} {} {}", s.id(), s.state(), s.reason()));
         }

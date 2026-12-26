@@ -1,6 +1,7 @@
 package com.arzh.vexor.mixin;
 
 import com.arzh.vexor.config.VexorConfig;
+import com.arzh.vexor.diagnostics.MixinDiagnosticsLog;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.toasts.Toast;
 import net.minecraft.client.gui.components.toasts.ToastComponent;
@@ -19,6 +20,7 @@ public abstract class ToastComponentMixin {
     @Inject(method = "addToast(Lnet/minecraft/client/gui/components/toasts/Toast;)V",
             at = @At("HEAD"), cancellable = true)
     private void vexor$hidePopupQueue(Toast toast, CallbackInfo ci) {
+        MixinDiagnosticsLog.mark("ToastComponentMixin");
         if (VexorConfig.moduleAllowed("popups-weather") && VexorConfig.hidePopups) ci.cancel();
     }
 

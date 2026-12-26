@@ -69,3 +69,42 @@ VEXOR is **All Rights Reserved**: Copyright (c) 2026 Ajay Pannu. No rights
 to use, copy, modify, or distribute are granted without prior written
 permission. This provenance record does not grant any licence; it documents
 origin and process.
+
+## Reference exposure register (2026-12-25 audit corrections)
+
+Owner-provided reference: Majium Build 42 source zip
+(`Majium-shahid-build-42_76_9o8b.zip`, private/personal-only, contains
+merged third-party code; never publish/share, never extract into this
+tree). Exposure in this correction pass was **filename inventory only**
+(entry list read programmatically; no source, comments, constants,
+textures, lang, or shader content read or copied; nothing extracted).
+Inventory confirmed feature areas already in the parity ledger:
+renderer/shaders/models, tick, memory (dedup/caches), batching,
+culling, extra, immersive, leaks, light, orbs, recipes, worldgen, and
+bundled upstream licence files. That inventory was used only to check
+the 18 parity rows' behaviour descriptions and the beyond-Majium
+backlog targets.
+
+Per-feature exposure / implementation origin:
+
+| Feature area | Reference exposure | VEXOR implementation |
+|---|---|---|
+| Renderer (row 1) | Inventory only (shader/model filenames exist) | None — MISSING, no code |
+| Tick/memory/startup/recipes/AI/leaks/worldgen/spawn/light (rows 2,3,4,7,10,11,12,13,17) | Inventory only (mixin-config filenames) | Own pure logic classes written earlier for VEXOR, disconnected; no adapter |
+| Culling/backs/distance (rows 5,14,18) | Inventory only | Own ClientCulling/OcclusionLogic/DistanceLogic, vanilla/NeoForge APIs |
+| XP merge (row 8) | Inventory only (orbs mixin-config filename) | Own XpMergeLogic/XpOrbMerger |
+| Skips/visual/settings (rows 15,16) | Inventory only (extra/batching filenames) | Own mixins, SettingsLogic/screen, AdaptiveEngine |
+| Adaptive/compat/diagnostics (VEXOR-own) | None | Own code this pass |
+
+No clean-room claim beyond this evidence: the implementer of this pass
+saw the Majium 42 filename inventory (feature-area names), which is
+recorded here as exposure. Implementation code in this pass was written
+from the audit spec and vanilla/NeoForge APIs, not from Majium source.
+Upstream licence obligations noted from inventory filenames (verify at
+exact version before any future feature work; credit is not permission):
+GPL-3.0 (MoreCulling, Immersive Optimization), LGPL-3.0 (Lithium,
+ModernFix, ScalableLux), MIT (FerriteCore, FastSuite, AllTheLeaks,
+AI Improvements, FlowSched), plus ImmediatelyFast/Noisium/Clumps
+licence files present in the reference. VEXOR includes none of that
+code, so no upstream licence text is reproduced in the jar; CREDITS.md
+records inspiration-level credit only where true.

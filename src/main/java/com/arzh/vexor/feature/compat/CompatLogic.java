@@ -27,6 +27,14 @@ import java.util.Set;
  *       the other mod's presence.</li>
  * </ul>
  *
+ * <p><b>Single source of truth:</b> this table. The loader metadata in
+ * {@code neoforge.mods.toml} must declare exactly the {@link Severity#HARD}
+ * ids here as {@code type="incompatible"} and must NOT declare the
+ * {@link Severity#FEATURE_OVERLAP} ids (those are gated at runtime by the
+ * boot adapter instead of blocking loading). {@code verifyJar} and the
+ * unit tests both enforce that agreement, so the two cannot drift apart
+ * silently again.
+ *
  * <p>Only conflicts grounded in the project docs / currently implemented
  * VEXOR features are listed. A mod with a future parity row but no VEXOR
  * equivalent yet (tick, memory, worldgen, ...) is not declared incompatible
@@ -50,33 +58,33 @@ public final class CompatLogic {
     private static final List<Incompatibility> INCOMPATIBILITIES = List.of(
             // --- Hard: another renderer / shader pipeline owns rendering. ---
             new Incompatibility("sodium", "Sodium", Severity.HARD, "renderer",
-                    "Sodium replaces the chunk renderer VEXOR is built to replace; "
-                            + "running both renderers together is not supported. Remove one."),
+                    "Sodium and VEXOR are not supported together in this build. VEXOR "
+                            + "does not replace Sodium\u0027s renderer (no renderer replacement yet); "
+                            + "remove one. This declaration is not a Sodium provides/impersonation claim."),
             new Incompatibility("embeddium", "Embeddium", Severity.HARD, "renderer",
-                    "Embeddium is a Sodium-family renderer replacement; it conflicts with "
-                            + "VEXOR's renderer. Remove one."),
+                    "Embeddium and VEXOR are not supported together in this build; "
+                            + "VEXOR has no renderer replacement yet. Remove one."),
             new Incompatibility("rubidium", "Rubidium", Severity.HARD, "renderer",
-                    "Rubidium is a Sodium-family renderer replacement; it conflicts with "
-                            + "VEXOR's renderer. Remove one."),
+                    "Rubidium and VEXOR are not supported together in this build; "
+                            + "VEXOR has no renderer replacement yet. Remove one."),
             new Incompatibility("optifine", "OptiFine", Severity.HARD, "renderer",
-                    "OptiFine replaces rendering paths VEXOR also patches; "
-                            + "running both together is not supported. Remove one."),
+                    "OptiFine and VEXOR are not supported together in this build. Remove one."),
             new Incompatibility("iris", "Iris", Severity.HARD, "renderer",
-                    "Iris needs a Sodium-family renderer and a shader pipeline VEXOR does "
-                            + "not provide; shaders are not supported with VEXOR."),
+                    "Iris needs a Sodium-family renderer; shaders are not supported "
+                            + "with VEXOR in this build. Remove one."),
             new Incompatibility("oculus", "Oculus", Severity.HARD, "renderer",
-                    "Oculus needs a Sodium-family renderer and a shader pipeline VEXOR does "
-                            + "not provide; shaders are not supported with VEXOR."),
+                    "Oculus needs a Sodium-family renderer; shaders are not supported "
+                            + "with VEXOR in this build. Remove one."),
             new Incompatibility("euphoria_patcher", "Euphoria Patches", Severity.HARD, "renderer",
-                    "Euphoria Patches patches Iris shader packs, which need a renderer "
-                            + "VEXOR does not provide; shaders are not supported with VEXOR."),
+                    "Euphoria Patches needs Iris shader packs; shaders are not supported "
+                            + "with VEXOR in this build. Remove it with Iris."),
             new Incompatibility("reeses_sodium_options", "Reese's Sodium Options",
                     Severity.HARD, "renderer",
-                    "Reese's Sodium Options only configures Sodium's renderer, which "
-                            + "conflicts with VEXOR's renderer. Remove it with Sodium."),
+                    "Reese's Sodium Options only configures Sodium, which is not "
+                            + "supported with VEXOR in this build. Remove it with Sodium."),
             new Incompatibility("sodium_extra", "Sodium Extra", Severity.HARD, "renderer",
-                    "Sodium Extra is built on Sodium's renderer, which conflicts with "
-                            + "VEXOR's renderer; VEXOR provides its own visual toggles."),
+                    "Sodium Extra is built on Sodium, which is not supported with "
+                            + "VEXOR in this build. Remove it with Sodium."),
             new Incompatibility("chloride", "Chloride", Severity.HARD, "distance-culling",
                     "Chloride's distance tiers patch the same entity/block-entity render "
                             + "distance path as VEXOR's distance culling, with conflicting "
@@ -185,5 +193,45 @@ public final class CompatLogic {
     /** True when any loaded mod hard-conflicts with VEXOR. */
     public static boolean hasHardConflict(Collection<String> presentModIds) {
         return !hardConflictsIn(presentModIds).isEmpty();
+    }
+
+    /** Ids the loader metadata must declare incompatible (HARD only). */
+    public static Set<String> hardIncompatibleModIds() {
+        Set<String> ids = new java.util.LinkedHashSet<>();
+        for (Incompatibility e : INCOMPATIBILITIES) {
+            if (e.severity() == Severity.HARD) ids.add(e.modId());
+        }
+        return Set.copyOf(ids);
+    }
+
+    /** Ids gated at runtime, never loader-blocked (FEATURE_OVERLAP only). */
+    public static Set<String> overlapModIds() {
+        Set<String> ids = new java.util.LinkedHashSet<>();
+        for (Incompatibility e : INCOMPATIBILITIES) {
+            if (e.severity() == Severity.FEATURE_OVERLAP) ids.add(e.modId());
+        }
+        return Set.copyOf(ids);
+    }
+
+    /**
+     * VEXOR module ids that must be gated off while this mod is present.
+     * Only FEATURE_OVERLAP entries gate modules; HARD entries are
+     * loader-blocked, so by the time VEXOR code runs they are absent.
+     */
+    public static List<String> gatedModules(Incompatibility entry) {
+        if (entry == null || entry.severity() != Severity.FEATURE_OVERLAP) return List.of();
+        return switch (entry.modId()) {
+            case "entityculling" -> List.of("entity-occlusion", "distance-culling", "extra-culling");
+            case "clumps" -> List.of("xp-orb-merge");
+            case "badoptimizations" -> List.of("small-skips");
+            default -> List.of();
+        };
+    }
+
+    /** All VEXOR modules gated by the overlaps among the loaded mods. */
+    public static Set<String> gatedModulesIn(Collection<String> presentModIds) {
+        Set<String> gated = new java.util.LinkedHashSet<>();
+        for (Incompatibility e : conflictsIn(presentModIds)) gated.addAll(gatedModules(e));
+        return Set.copyOf(gated);
     }
 }

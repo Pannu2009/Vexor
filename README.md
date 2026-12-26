@@ -9,7 +9,7 @@ benchmark behind it.
 
 Repository: https://github.com/Pannu2009/Vexor
 
-## Current status: M2+M3 — first feature set (0.1.0-m3), runtime NOT_RUN
+## Current status: 0.4.1-rc2 audit-correction build, M8 RC NOT approved, runtime NOT_RUN
 
 M0 is foundation only. It proves the project can build, boot, and be removed
 cleanly. **M0 contains no optimization features** — no renderer changes, no
@@ -18,7 +18,9 @@ gameplay or visual change, and no performance effect of any kind. Anyone
 installing an M0 build should expect vanilla behaviour, because that is all
 M0 is allowed to do.
 
-Runtime verification is **NOT_RUN**: no M0 jar has been booted in-game yet.
+Runtime verification is **NOT_RUN** for this build: it has not been
+booted in-game yet. Parity accepted 0/18; renderer replacement missing;
+light engine excluded v1. See docs/PARITY-MATRIX-M4.md.
 A passing CI build alone does not pass M0; the gate also requires the owner
 to boot the exact jar (menu, world, dedicated server, config fallback, and
 removal/re-add round trip) and record the result. Until that happens, treat

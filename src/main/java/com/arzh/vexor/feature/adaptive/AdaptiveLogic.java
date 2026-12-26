@@ -186,4 +186,187 @@ public final class AdaptiveLogic {
     private static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
     }
+
+    // ------------------------------------------------------------------
+    // Per-mod evaluation (VEXOR's own heuristic, documented, not measured)
+    // ------------------------------------------------------------------
+
+    /** Coarse mod categories guessed from id/name keywords only. */
+    public enum ModCategory {
+        RENDERER, WORLDGEN, ENTITY, CONTENT, LIBRARY, UNKNOWN
+    }
+
+    /**
+     * One mod's evaluated load. {@code loadPoints} is VEXOR's own rough
+     * weight (10 points = one "average mod" for the mod-load penalty), not
+     * a measurement of that mod: nothing here profiles a mod, reads its
+     * code, or knows its real cost. Keyword guessing will misclassify
+     * some mods; the category is shown to the user so a wrong guess is
+     * visible, and only the total feeds the recommendation.
+     */
+    public record ModEvaluation(String modId, String displayName,
+                                ModCategory category, int loadPoints) {}
+
+    /**
+     * Evaluate one installed mod from its id and display name only.
+     * Scoring (own heuristic): base 10; renderer/worldgen keywords 25;
+     * entity/AI keywords 18; content keywords 14; library/API keywords 4;
+     * unknown 10. VEXOR itself and the loader/minecraft entries score 0.
+     */
+    public static ModEvaluation evaluateMod(String modId, String displayName) {
+        String id = modId == null ? "" : modId.trim().toLowerCase(java.util.Locale.ROOT);
+        String name = displayName == null ? id : displayName;
+        String hay = (id + " " + name.toLowerCase(java.util.Locale.ROOT));
+        if (id.equals("vexor") || id.equals("minecraft") || id.equals("neoforge")
+                || id.equals("forge") || id.equals("fabricloader")) {
+            return new ModEvaluation(id, name, ModCategory.LIBRARY, 0);
+        }
+        if (containsAny(hay, "sodium", "embeddium", "rubidium", "iris", "oculus",
+                "optifine", "renderer", "render", "shader", "culling", "entityculling")) {
+            return new ModEvaluation(id, name, ModCategory.RENDERER, 25);
+        }
+        if (containsAny(hay, "worldgen", "terrain", "biome", "dimension", "structure",
+                "noisium", "ksyxis", "chunk")) {
+            return new ModEvaluation(id, name, ModCategory.WORLDGEN, 25);
+        }
+        if (containsAny(hay, "mob", "entity", "creature", "villager", "animal")) {
+            return new ModEvaluation(id, name, ModCategory.ENTITY, 18);
+        }
+        if (containsAny(hay, "-lib", "lib-", "library", "api", "config", "architectury", "cloth")) {
+            return new ModEvaluation(id, name, ModCategory.LIBRARY, 4);
+        }
+        if (containsAny(hay, "tech", "magic", "machine", "factory", "food", "decor",
+                "weapon", "armor", "block", "item")) {
+            return new ModEvaluation(id, name, ModCategory.CONTENT, 14);
+        }
+        return new ModEvaluation(id, name, ModCategory.UNKNOWN, 10);
+    }
+
+    private static boolean containsAny(String hay, String... needles) {
+        for (String n : needles) if (hay.contains(n)) return true;
+        return false;
+    }
+
+    /** Weighted mod count for {@link #evaluate}: total points / 10, rounded. */
+    public static int weightedModCount(java.util.List<ModEvaluation> mods) {
+        if (mods == null || mods.isEmpty()) return 0;
+        long points = 0;
+        for (ModEvaluation m : mods) if (m != null) points += Math.max(0, m.loadPoints());
+        return (int) Math.round(points / 10.0);
+    }
+
+    // ------------------------------------------------------------------
+    // Recommendation + VEXOR-config snapshot / diff / undo encoding
+    // ------------------------------------------------------------------
+
+    /**
+     * Recommend a preset for a goal at a tier. Fastest/Best Video goals are
+     * honoured as asked; Balanced adapts: constrained/low tiers get
+     * Fastest, balanced tier gets Balanced, high/ultra get Best Video
+     * only when the mod-load penalty is small, else Balanced.
+     */
+    public static PresetLogic.Preset recommend(PresetLogic.Preset goal, Result result) {
+        if (goal == PresetLogic.Preset.BEST_FPS) return PresetLogic.Preset.BEST_FPS;
+        if (goal == PresetLogic.Preset.BEST_LOOK) return PresetLogic.Preset.BEST_LOOK;
+        if (result == null) return PresetLogic.Preset.BALANCED;
+        return switch (result.tier()) {
+            case CONSTRAINED, LOW -> PresetLogic.Preset.BEST_FPS;
+            case BALANCED -> PresetLogic.Preset.BALANCED;
+            case HIGH, ULTRA -> result.modLoadPenalty() <= 11
+                    ? PresetLogic.Preset.BEST_LOOK : PresetLogic.Preset.BALANCED;
+        };
+    }
+
+    /**
+     * The VEXOR-owned config fields a preset may change. Vanilla options
+     * (render distance, particles, clouds, graphics) are deliberately not
+     * in here: the adaptive adapter only writes VEXOR's own config.
+     */
+    public record ConfigSnapshot(boolean hideBehindWalls, int entityDrawDistance,
+                                 int blockEntityDrawDistance, boolean hideBacks,
+                                 boolean showRainAndSnow, boolean skipEmptyParticles,
+                                 boolean skipFovEffectWhenOff) {
+        /** Encode for the undo file (plain key=value lines). */
+        public java.util.Map<String, String> toMap() {
+            java.util.Map<String, String> m = new java.util.LinkedHashMap<>();
+            m.put("hide_behind_walls", Boolean.toString(hideBehindWalls));
+            m.put("entity_draw_distance", Integer.toString(entityDrawDistance));
+            m.put("block_entity_draw_distance", Integer.toString(blockEntityDrawDistance));
+            m.put("hide_backs", Boolean.toString(hideBacks));
+            m.put("show_rain_and_snow", Boolean.toString(showRainAndSnow));
+            m.put("skip_empty_particles", Boolean.toString(skipEmptyParticles));
+            m.put("skip_fov_effect_when_off", Boolean.toString(skipFovEffectWhenOff));
+            return m;
+        }
+
+        /** Decode an undo map; null when any field is missing/invalid. */
+        public static ConfigSnapshot fromMap(java.util.Map<String, String> m) {
+            if (m == null) return null;
+            try {
+                return new ConfigSnapshot(
+                        parseBool(m.get("hide_behind_walls")),
+                        Integer.parseInt(m.get("entity_draw_distance").trim()),
+                        Integer.parseInt(m.get("block_entity_draw_distance").trim()),
+                        parseBool(m.get("hide_backs")),
+                        parseBool(m.get("show_rain_and_snow")),
+                        parseBool(m.get("skip_empty_particles")),
+                        parseBool(m.get("skip_fov_effect_when_off")));
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+
+        private static boolean parseBool(String v) {
+            if ("true".equals(v)) return true;
+            if ("false".equals(v)) return false;
+            throw new IllegalArgumentException("bad boolean: " + v);
+        }
+    }
+
+    /** Snapshot a preset would produce for the VEXOR-owned fields. */
+    public static ConfigSnapshot snapshotFor(PresetLogic.Preset preset) {
+        PresetLogic.Values v = PresetLogic.valuesFor(preset);
+        return new ConfigSnapshot(v.hideEntitiesBehindWalls(),
+                v.entityDrawDistanceBlocks(), v.blockEntityDrawDistanceBlocks(),
+                v.hideBacksOfPaintingsAndItemFrames(), v.showRainAndSnow(),
+                v.skipEmptyParticles(), v.skipFovEffectWhenOff());
+    }
+
+    /** One field change in a confirmation diff. */
+    public record Change(String fieldId, String label, String before, String after) {
+        public String line() {
+            return label + ": " + before + " -> " + after;
+        }
+    }
+
+    /** Confirmation diff: only fields that would actually change. */
+    public static java.util.List<Change> diff(ConfigSnapshot current, ConfigSnapshot target) {
+        java.util.List<Change> out = new java.util.ArrayList<>();
+        if (current == null || target == null) return out;
+        if (current.hideBehindWalls() != target.hideBehindWalls())
+            out.add(new Change("hide_behind_walls", "Hide mobs behind walls",
+                    onOff(current.hideBehindWalls()), onOff(target.hideBehindWalls())));
+        if (current.entityDrawDistance() != target.entityDrawDistance())
+            out.add(new Change("entity_draw_distance", "Mob draw distance",
+                    dist(current.entityDrawDistance()), dist(target.entityDrawDistance())));
+        if (current.blockEntityDrawDistance() != target.blockEntityDrawDistance())
+            out.add(new Change("block_entity_draw_distance", "Block entity draw distance",
+                    dist(current.blockEntityDrawDistance()), dist(target.blockEntityDrawDistance())));
+        if (current.hideBacks() != target.hideBacks())
+            out.add(new Change("hide_backs", "Hide painting / frame backs",
+                    onOff(current.hideBacks()), onOff(target.hideBacks())));
+        if (current.showRainAndSnow() != target.showRainAndSnow())
+            out.add(new Change("show_rain_and_snow", "Show rain and snow",
+                    onOff(current.showRainAndSnow()), onOff(target.showRainAndSnow())));
+        if (current.skipEmptyParticles() != target.skipEmptyParticles())
+            out.add(new Change("skip_empty_particles", "Skip empty particles",
+                    onOff(current.skipEmptyParticles()), onOff(target.skipEmptyParticles())));
+        if (current.skipFovEffectWhenOff() != target.skipFovEffectWhenOff())
+            out.add(new Change("skip_fov_effect_when_off", "Skip FOV maths when off",
+                    onOff(current.skipFovEffectWhenOff()), onOff(target.skipFovEffectWhenOff())));
+        return java.util.List.copyOf(out);
+    }
+
+    private static String onOff(boolean b) { return b ? "on" : "off"; }
+    private static String dist(int blocks) { return blocks <= 0 ? "no limit" : blocks + " blocks"; }
 }
