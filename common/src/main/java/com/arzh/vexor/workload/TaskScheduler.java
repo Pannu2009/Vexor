@@ -421,21 +421,21 @@ public final class TaskScheduler implements AutoCloseable {
         try {
             T value = handle.work.call();
             if (handle.cancelRequested && Thread.currentThread().isInterrupted()) {
-                handle.finish(TaskState.CANCELLED, null, null);
                 cancelled.incrementAndGet();
+                handle.finish(TaskState.CANCELLED, null, null);
             } else {
-                handle.finish(TaskState.COMPLETED, value, null);
                 completed.incrementAndGet();
+                handle.finish(TaskState.COMPLETED, value, null);
             }
         } catch (Throwable t) {
             if (handle.cancelRequested
                     && (causedByInterrupt(t)
                         || Thread.currentThread().isInterrupted())) {
-                handle.finish(TaskState.CANCELLED, null, null);
                 cancelled.incrementAndGet();
+                handle.finish(TaskState.CANCELLED, null, null);
             } else {
-                handle.finish(TaskState.FAILED, null, t);
                 failed.incrementAndGet();
+                handle.finish(TaskState.FAILED, null, t);
                 logger.accept("TaskScheduler task failed: " + handle + " -> " + t);
             }
         } finally {

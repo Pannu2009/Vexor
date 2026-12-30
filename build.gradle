@@ -79,6 +79,7 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testImplementation 'com.google.code.gson:gson:2.11.0'
+    testImplementation 'org.apache.logging.log4j:log4j-api:2.22.1'
 }
 tasks.named('test', Test) {
     useJUnitPlatform()
