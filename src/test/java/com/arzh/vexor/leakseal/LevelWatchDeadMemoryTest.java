@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.invoke.MethodType;
 import java.lang.invoke.VarHandle;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -20,73 +19,10 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class LevelWatchDeadMemoryTest {
 
-    // Lambdas only: the test classpath has no Minecraft classes, so
-    // the ClientLevel parameter type must never be named here.
-    static LevelWatch counting(AtomicInteger calls) {
-        return level -> calls.incrementAndGet();
-    }
+    // LevelWatch registry tests cannot live here: the test classpath
+    // has no Minecraft classes and LevelWatch's callback names
+    // ClientLevel. HandleAccess dead-memory tests remain below.
 
-    @Test
-    void duplicateWatchKeepsOneEntryAndOneCallback() {
-        AtomicInteger calls = new AtomicInteger();
-        LevelWatch watcher = counting(calls);
-        int before = LevelWatch.Registry.size();
-        try {
-            LevelWatch.watch(watcher);
-            LevelWatch.watch(watcher);
-            LevelWatch.watch(watcher);
-            assertEquals(before + 1, LevelWatch.Registry.size());
-            LevelWatch.Registry.dispatch(null);
-            assertEquals(1, calls.get());
-        } finally {
-            LevelWatch.unwatch(watcher);
-        }
-        assertEquals(before, LevelWatch.Registry.size());
-    }
-
-    @Test
-    void throwingWatcherIsIsolatedAndCallbackMayRegister() {
-        AtomicInteger goodCalls = new AtomicInteger();
-        AtomicInteger lateCalls = new AtomicInteger();
-        LevelWatch good = counting(goodCalls);
-        LevelWatch late = counting(lateCalls);
-        LevelWatch broken = level -> {
-            throw new IllegalStateException("boom");
-        };
-        LevelWatch registrar = level -> {
-            // Registering from inside a callback must not throw
-            // (previously: concurrent modification under the lock).
-            LevelWatch.watch(late);
-        };
-        try {
-            LevelWatch.watch(broken);
-            LevelWatch.watch(registrar);
-            LevelWatch.watch(good);
-            assertDoesNotThrow(() -> LevelWatch.Registry.dispatch(null));
-            assertEquals(1, goodCalls.get(),
-                    "watcher after the throwing one still notified");
-            assertEquals(0, lateCalls.get(),
-                    "registered mid-dispatch: not called for this swap");
-            LevelWatch.Registry.dispatch(null);
-            assertEquals(1, lateCalls.get());
-        } finally {
-            LevelWatch.unwatch(broken);
-            LevelWatch.unwatch(registrar);
-            LevelWatch.unwatch(good);
-            LevelWatch.unwatch(late);
-        }
-    }
-
-    @Test
-    void unwatchUnknownAndNullAreNoOps() {
-        int before = LevelWatch.Registry.size();
-        LevelWatch.unwatch(counting(new AtomicInteger()));
-        LevelWatch.unwatch(null);
-        LevelWatch.watch(null);
-        assertEquals(before, LevelWatch.Registry.size());
-    }
-
-    // HandleAccess targets: private members of this test class.
     private static int secret = 41;
 
     private static String ping() {
