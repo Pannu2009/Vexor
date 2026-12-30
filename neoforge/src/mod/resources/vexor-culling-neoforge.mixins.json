@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.arzh.vexor.cullforge.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "plugin": "com.arzh.vexor.cullforge.config.MixinConfigPlugin",
+  "client": [
+    "models.BakedModelWrapper_compatMixin",
+    "models.ForwardingBakedModel_compatMixin",
+    "renderers.ItemRenderer_neoforgeFaceCullingMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

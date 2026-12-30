@@ -1,0 +1,19 @@
+{
+  "required": false,
+  "package": "com.arzh.vexor.leakseal.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "minVersion": "0.8",
+  "mixins": [
+    "DebugSubscriptionMixin",
+    "TickListCleanupMixin"
+  ],
+  "client": [
+    "LevelEngineMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  },
+  "mixinextras": {
+    "minVersion": "0.4.0"
+  }
+}

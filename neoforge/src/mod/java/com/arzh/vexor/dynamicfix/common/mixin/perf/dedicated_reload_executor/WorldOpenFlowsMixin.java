@@ -1,0 +1,23 @@
+package com.arzh.vexor.dynamicfix.common.mixin.perf.dedicated_reload_executor;
+
+import com.arzh.vexor.dynamicfix.DynamicFix;
+import com.arzh.vexor.dynamicfix.annotation.ClientOnlyMixin;
+import net.minecraft.client.gui.screens.worldselection.WorldOpenFlows;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.ModifyArg;
+
+import java.util.concurrent.Executor;
+
+/** Routes world-open resource loading onto the dedicated reload executor. */
+@Mixin(WorldOpenFlows.class)
+@ClientOnlyMixin
+public class WorldOpenFlowsMixin {
+    @ModifyArg(method = "loadWorldDataBlocking",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/server/WorldLoader;load(Lnet/minecraft/server/WorldLoader$InitConfig;Lnet/minecraft/server/WorldLoader$WorldDataSupplier;Lnet/minecraft/server/WorldLoader$ResultFactory;Ljava/util/concurrent/Executor;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;"),
+            index = 3)
+    private Executor dynamicfix$swapInReloadExecutor(Executor original) {
+        return DynamicFix.resourceReloadExecutor();
+    }
+}

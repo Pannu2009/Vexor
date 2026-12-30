@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "package": "com.arzh.vexor.memoryfix.mixin.modelsides",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "SimpleBakedModelMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "minVersion": "0.8",
+  "plugin": "com.arzh.vexor.memoryfix.mixin.modelsides.Config"
+}

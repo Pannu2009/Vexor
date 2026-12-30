@@ -1,0 +1,20 @@
+package com.arzh.vexor.swiftdraw.injection.mixins.hud_batching.compat;
+
+import com.arzh.vexor.swiftdraw.feature.batching.BatchingBuffers;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+@Mixin(value = BufferUploader.class)
+public abstract class MixinBufferRenderer {
+
+    // A direct draw while batching would land under the batched HUD; flush first.
+    @Inject(method = {"draw", "_drawWithShader"}, at = @At("HEAD"))
+    private static void swiftdraw$flushBeforeInterference(CallbackInfo ci) {
+        if (BatchingBuffers.isHudBatching()) {
+            BatchingBuffers.tryForceDrawHudBuffers();
+        }
+    }
+}

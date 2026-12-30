@@ -1,0 +1,1 @@
+{"client":[],"compatibilityLevel":"JAVA_21","injectors":{"defaultRequire":1},"minVersion":"0.8","mixins":[],"package":"com.arzh.vexor.chronictick.mixin","plugin":"com.arzh.vexor.chronictick.mixin.ChronicTickMixinPlugin","required":true,"server":[]}

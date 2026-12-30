@@ -1,0 +1,23 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.arzh.vexor.trimkit.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "SpawnRadiusGateMixin"
+  ],
+  "client": [
+    "EmptyParticlePassMixin",
+    "TutorialTickGateMixin",
+    "ToastGateMixin",
+    "WeatherRenderGateMixin",
+    "FieldOfViewShortcutMixin",
+    "GameTestMarkerGateMixin",
+    "GameEventMarkerGateMixin",
+    "BlockEntityRangeGateMixin"
+  ],
+  "server": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

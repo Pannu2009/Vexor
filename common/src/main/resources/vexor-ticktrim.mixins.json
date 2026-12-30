@@ -1,0 +1,21 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.arzh.vexor.ticktrim.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "EntityTickListAccess",
+    "BlockEntityTickerMixin",
+    "ServerBootMixin",
+    "ServerLevelAccess",
+    "ServerLevelTickMixin"
+  ],
+  "client": [
+    "client.DebugOverlayMixin",
+    "client.FrustumCaptureMixin"
+  ],
+  "server": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,0 +1,88 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+version = '26.1'
+group = 'com.arzh.vexor'
+base { archivesName = 'Vexor' }
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+neoForge {
+    version = '21.1.268'
+    accessTransformers.from file('neoforge/src/mod/resources/META-INF/accesstransformer.cfg')
+    runs { client { client() } }
+    mods { vexor { sourceSet sourceSets.main } }
+}
+sourceSets.main {
+    java {
+        srcDirs = ['common/src/main/java','neoforge/src/mod/java']
+    }
+    resources {
+        srcDirs = ['common/src/main/resources','neoforge/src/mod/resources']
+        exclude '**/*.accesswidener'
+        exclude 'ffapi/**'
+        exclude 'META-INF/services/net.neoforged.neoforgespi.earlywindow.GraphicsBootstrapper'
+        exclude 'META-INF/services/net.neoforged.neoforgespi.locating.IModFileCandidateLocator'
+    }
+}
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.su5ed.dev/releases' }
+    maven { url = 'https://maven.fabricmc.net/' }
+    maven { url = 'https://maven.neoforged.net/releases/' }
+}
+configurations { ffapiEmbed; rxEmbed; implementation.extendsFrom(ffapiEmbed, rxEmbed) }
+dependencies {
+    ffapiEmbed files('assets/ffapi/fabric-api-base-0.4.42+d1308ded19.jar','assets/ffapi/fabric-renderer-api-v1-3.4.1+9125b6dc19.jar','assets/ffapi/fabric-rendering-data-attachment-v1-0.3.48+73761d2e19.jar','assets/ffapi/fabric-block-view-api-v2-1.0.10+9afaaf8c19.jar')
+    rxEmbed 'io.reactivex.rxjava3:rxjava:3.1.8'
+    compileOnly 'io.github.llamalad7:mixinextras-common:0.5.5'
+    annotationProcessor 'io.github.llamalad7:mixinextras-common:0.5.5'
+    compileOnly 'net.fabricmc:sponge-mixin:0.16.4+mixin.0.8.7'
+    compileOnly 'org.jetbrains:annotations:24.1.0'
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.register('copyFfapi', Copy) {
+    from configurations.ffapiEmbed
+    into layout.buildDirectory.dir('ffapi')
+}
+jar {
+    archiveFileName = 'Vexor.jar'
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    // FFAPI modules ride nested via JarJar (see
+    // META-INF/jarjar/metadata.json), NOT unpacked into the vexor module.
+    // Unpacking exported net.fabricmc.fabric.api.util from vexor, which
+    // split-package-collided with owo-lib's nested fabric-api-base
+    // (ATM10 To the Sky boot crash, 2026-12-28). Nested, JarJar negotiates
+    // one copy per identifier across all mods.
+    from(configurations.ffapiEmbed) { into 'META-INF/jarjar' }
+    from('assets') { into 'assets'; exclude 'ffapi/**'; exclude '**/*.txt' }
+    // RxJava + reactive-streams stay flat-unpacked like the cooked build:
+    // nested, rxjava's module-info requires org.reactivestreams but the
+    // nested reactive-streams jar was not resolved as that module
+    // (boot crash 2026-12-28). Flat, both live in the vexor module and
+    // no JPMS resolution is involved. module-info must not leak to root.
+    from({ configurations.rxEmbed.collect { zipTree(it) } }) {
+        exclude 'META-INF/MANIFEST.MF'
+        exclude 'module-info.class'
+        exclude 'META-INF/versions/*/module-info.class'
+        exclude 'META-INF/*.SF'
+        exclude 'META-INF/*.RSA'
+        exclude 'META-INF/*.DSA'
+        exclude 'META-INF/*.EC'
+    }
+    from('licenses/PROJECT-LICENSE.md')
+    from('licenses/THIRD-PARTY-NOTICES.md')
+    from('licenses') { into 'licenses' }
+    manifest { attributes(['Implementation-Title':'Vexor','Implementation-Version':project.version]) }
+}
+
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'com.google.code.gson:gson:2.11.0'
+}
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    systemProperty 'vexor.projectDir', layout.projectDirectory.asFile.absolutePath
+    systemProperty 'vexor.mainClassesDirs', sourceSets.main.output.classesDirs.files.join(File.pathSeparator)
+    testLogging { events 'failed', 'skipped'; exceptionFormat 'full' }
+}

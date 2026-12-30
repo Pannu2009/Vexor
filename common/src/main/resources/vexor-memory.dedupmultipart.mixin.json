@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "com.arzh.vexor.memoryfix.mixin.dedupmultipart",
+  "compatibilityLevel": "JAVA_21",
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "minVersion": "0.8",
+  "plugin": "com.arzh.vexor.memoryfix.mixin.dedupmultipart.Config",
+  "client": [
+    "MixinMultipartBuilder",
+    "MixinMultipartModel"
+  ],
+  "mixins": []
+}

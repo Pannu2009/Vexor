@@ -1,0 +1,18 @@
+{
+  "client": [],
+  "compatibilityLevel": "JAVA_21",
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "minVersion": "0.8",
+  "mixins": [
+    "MaterialRuleListMixin",
+    "LevelChunkSectionMixin",
+    "NoiseSettingsMixin",
+    "NoiseFillMixin",
+    "compat.TickNoiseFillMixin"
+  ],
+  "package": "com.arzh.vexor.terrainforge.mixin",
+  "plugin": "com.arzh.vexor.terrainforge.mixin.TerrainForgeMixinPlugin",
+  "required": true
+}

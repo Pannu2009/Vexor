@@ -1,0 +1,13 @@
+# Gradle and generated output
+.gradle/
+build/
+run/
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+
+# Local machine files
+.DS_Store
+Thumbs.db

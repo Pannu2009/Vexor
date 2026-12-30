@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "package": "com.arzh.vexor.memoryfix.mixin.fastmap",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "FastMapStateHolderMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "minVersion": "0.8",
+  "plugin": "com.arzh.vexor.memoryfix.mixin.fastmap.Config"
+}

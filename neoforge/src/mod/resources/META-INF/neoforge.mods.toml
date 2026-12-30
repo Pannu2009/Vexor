@@ -1,0 +1,284 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "Mixed; see licenses/THIRD-PARTY-NOTICES.md."
+
+[[mods]]
+modId = "vexor"
+
+version = "26.1"
+displayName = "Vexor"
+
+logoFile = "vexor-icon.png" #optional
+
+authors = "Arzh"
+
+credits = ""
+
+description = '''
+Vexor optimization mod.
+'''
+
+[modproperties.vexor]
+"fabric-renderer-api-v1:contains_renderer" = false
+
+# Fabric API module mixin configs are registered by the nested FFAPI mods
+# themselves (META-INF/jarjar), not listed here.
+[[mixins]]
+config = "vexor-chronicextra.mixins.json"
+
+
+[[mixins]]
+config = "vexor-chronictick.mixins.json"
+
+[[mixins]]
+config = "vexor-memory.accessors.mixin.json"
+
+[[mixins]]
+config = "vexor-memory.blockstatecache.mixin.json"
+
+[[mixins]]
+config = "vexor-memory.datacomponents.mixin.json"
+
+[[mixins]]
+config = "vexor-memory.dedupbakedquad.mixin.json"
+
+[[mixins]]
+config = "vexor-memory.dedupmultipart.mixin.json"
+
+[[mixins]]
+config = "vexor-memory.fastmap.mixin.json"
+
+[[mixins]]
+config = "vexor-memory.modelsides.mixin.json"
+
+[[mixins]]
+config = "vexor-memory.mrl.mixin.json"
+
+[[mixins]]
+config = "vexor-memory.predicates.mixin.json"
+
+[[mixins]]
+config = "vexor-memory.threaddetec.mixin.json"
+
+[[mixins]]
+config = "vexor-orbs.mixins.json"
+
+[[mixins]]
+config = "vexor-ticktrim.mixins.json"
+
+[[mixins]]
+config = "vexor-culling.mixins.json"
+
+[[mixins]]
+config = "vexor-culling-neoforge.mixins.json"
+
+[[mixins]]
+config = "vexor-fixes.mixins.json"
+
+[[mixins]]
+config = "vexor-batching-common.mixins.json"
+
+[[mixins]]
+config = "vexor-batching-neoforge.mixins.json"
+
+[[mixins]]
+config = "vexor-worldgen.mixins.json"
+
+[[mixins]]
+config = "vexor-recipes.mixins.json"
+
+[[mixins]]
+config = "vexor-leakseal.mixins.json"
+
+[[mixins]]
+config = "vexor-trimkit.mixins.json"
+
+[[mixins]]
+config = "vexor-light.mixins.json"
+
+
+[[dependencies.vexor]]
+modId = "minecraft"
+type = "required"
+versionRange = "1.21.1"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.262,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "fabric_api_base"
+type = "required"
+versionRange = "*"
+ordering = "AFTER"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "fabric_block_view_api_v2"
+type = "required"
+versionRange = "*"
+ordering = "AFTER"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "fabric_renderer_api_v1"
+type = "required"
+versionRange = "*"
+ordering = "AFTER"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "fabric_rendering_data_attachment_v1"
+type = "required"
+versionRange = "*"
+ordering = "AFTER"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "embeddium"
+type = "incompatible"
+reason = "Vexor and Embeddium cannot be used together. Please remove Embeddium."
+versionRange = "[0.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+# To also make "1.2.3+build" broken even if it's considered newer than "1.2.3" we use exclusive bound on the version following the broken one
+[[dependencies.vexor]]
+modId = "iris"
+type = "incompatible"
+reason = "Vexor does not support Iris or shaders yet. Please remove Iris and EuphoriaPatcher."
+versionRange = "[0.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "iceberg"
+type = "incompatible"
+reason = "This version of Iceberg is incompatible with this version of Vexor. Please update Iceberg."
+versionRange = "(,1.3.3)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "veil"
+type = "incompatible"
+reason = "This version of Veil is incompatible with this version of Vexor. Please update Veil and/or the mod that includes it, such as Sable or Create Aeronautics."
+versionRange = "(,4.5.3)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "simplebedrockmodel"
+type = "incompatible"
+reason = "This version of simplebedrockmodel is incompatible with this version of Vexor. Please update the embedded library simplebedrockmodel by updating TACZ."
+versionRange = "(,2.6.4)"
+ordering = "NONE"
+side = "CLIENT"
+[[dependencies.vexor]]
+modId = "sodium"
+type = "incompatible"
+reason = "Vexor uses ChronicX; standalone Sodium conflicts. Please remove it."
+versionRange = "[0.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "immersive_optimization"
+type = "incompatible"
+reason = "Vexor already includes this. Please remove the standalone mod."
+versionRange = "[0.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "immediatelyfast"
+type = "incompatible"
+reason = "Vexor already includes this. Please remove the standalone mod."
+versionRange = "[0.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "noisium"
+type = "incompatible"
+reason = "Vexor already includes this. Please remove the standalone mod."
+versionRange = "[0.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "aiimprovements"
+type = "incompatible"
+reason = "Vexor already includes this. Please remove the standalone mod."
+versionRange = "[0.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "entityculling"
+type = "incompatible"
+reason = "Vexor already includes this. Please remove the standalone mod."
+versionRange = "[0.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "badoptimizations"
+type = "incompatible"
+reason = "Vexor already includes this. Please remove the standalone mod."
+versionRange = "[0.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "sodium_extra"
+type = "incompatible"
+reason = "Vexor already includes this. Please remove the standalone mod."
+versionRange = "[0.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "reeses_sodium_options"
+type = "incompatible"
+reason = "This needs standalone Sodium and cannot run with Vexor. Please remove it."
+versionRange = "[0.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "chloride"
+type = "incompatible"
+reason = "This needs standalone Sodium and cannot run with Vexor. Please remove it."
+versionRange = "[0.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "saturn"
+type = "incompatible"
+reason = "Vexor already covers this. Please remove the standalone mod."
+versionRange = "[0.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "ksyxis"
+type = "incompatible"
+reason = "Vexor already includes this. Please remove the standalone mod."
+versionRange = "[0.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "fusion"
+type = "incompatible"
+reason = "This version of Fusion is incompatible with Vexor. Please update Fusion."
+versionRange = "(,1.3.16+a)"
+ordering = "NONE"
+side = "CLIENT"

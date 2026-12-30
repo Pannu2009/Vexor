@@ -1,0 +1,116 @@
+name: Build Vexor
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      # Build the ref this workflow was dispatched from (branch or tag),
+      # not main. The old step downloaded tarball/main unconditionally, so
+      # dispatching from a feature branch silently built main instead.
+      # For workflow_dispatch, github.ref / github.sha are the chosen ref
+      # and its head commit; passing ref explicitly keeps that obvious.
+      # This repo uses SHA-256 object format; actions/checkout's git
+      # client is SHA-1 and fetch fails ("mismatched algorithms").
+      # Fetch the dispatched ref as a tarball via the API instead.
+      - name: Checkout dispatched ref (tarball, sha256 repo)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.ref_name }}" -o /tmp/src.tar.gz
+          tar -xzf /tmp/src.tar.gz --strip-components=1
+          ls
+
+      # NOTE (gradlew executable bit): gradlew in this tree is not
+      # executable (mode 660), so ./gradlew fails on a fresh clone/checkout
+      # if it is committed as 100644. The repo-side fix is one-time and
+      # must be committed by the owner:
+      #   git update-index --chmod=+x gradlew
+      # The chmod below only fixes this CI workspace, not the repo. The
+      # build itself uses the Gradle pinned by setup-gradle below (same
+      # 9.4.1 as gradle/wrapper/gradle-wrapper.properties), so CI does not
+      # depend on the bit either way.
+      - name: Make gradlew executable in CI workspace
+        run: chmod +x gradlew
+
+      - name: Preflight (version consistency)
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, sys
+          gradle = pathlib.Path("build.gradle").read_text()
+          toml = pathlib.Path("neoforge/src/mod/resources/META-INF/neoforge.mods.toml").read_text()
+          m = re.search(r"^version\s*=\s*'([^']+)'", gradle, re.M)
+          t = re.search(r'^version\s*=\s*"([^"]+)"', toml, re.M)
+          if not m or not t:
+              sys.exit("::error::Could not parse version")
+          if m.group(1) != t.group(1):
+              sys.exit(f"::error::Version mismatch: {m.group(1)} != {t.group(1)}")
+          if re.search(r'provides"?\s*=\s*\[[^\]]*"(?:sodium|indium)"', toml):
+              sys.exit("::error::must not provide sodium/indium")
+          with open(os.environ["GITHUB_ENV"], "a") as fh:
+              fh.write(f"VEXOR_VERSION={m.group(1)}\n")
+          print(f"Building Vexor {m.group(1)}")
+          PY
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Set up Gradle 9.4.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.4.1"
+      - name: Build
+        run: |
+          set -o pipefail
+          gradle build --stacktrace --console=plain 2>&1 | tee build.log
+          ls -lh build/libs/
+      - name: Publish jar to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, glob, sys
+          repo = os.environ["GITHUB_REPOSITORY"]
+          run = os.environ["GITHUB_RUN_NUMBER"]
+          # Version comes from build.gradle via the preflight step, never
+          # hardcoded here (the old body still said 0.7.12 / build-46).
+          version = os.environ["VEXOR_VERSION"]
+          ref = os.environ.get("GITHUB_REF_NAME", "unknown")
+          sha = os.environ.get("GITHUB_SHA", "unknown")
+          tag = f"vexor-build-{run}"
+          jars = sorted(glob.glob("build/libs/*.jar"))
+          if not jars:
+              sys.exit("::error::No jar in build/libs/; refusing to publish "
+                       "an empty release")
+          def req(url, data=None, ctype="application/json"):
+              r = urllib.request.Request(url, data=data, method="POST" if data else "GET")
+              r.add_header("Authorization", "Bearer " + os.environ["GH_TOKEN"])
+              r.add_header("Accept", "application/vnd.github+json")
+              r.add_header("Content-Type", ctype)
+              with urllib.request.urlopen(r) as resp:
+                  return json.loads(resp.read())
+          # target_commitish pins the new tag to the dispatched commit;
+          # without it GitHub tags the default branch head instead.
+          rel = req(f"https://api.github.com/repos/{repo}/releases",
+                    json.dumps({"tag_name": tag,
+                                "target_commitish": sha,
+                                "name": f"Vexor {version} build {run}",
+                                "prerelease": True,
+                                "body": f"Vexor {version} - CI build {run} from `{ref}` @ {sha}. "
+                                        f"Prerelease CI artifact; verify in-game before release."}).encode())
+          upload = rel["upload_url"].split("{")[0]
+          for jar in jars + ["build.log"]:
+              # Ajay filename rule: release asset is exactly Vexor.jar,
+              # no version in the filename (internal version stays).
+              name = "Vexor.jar" if jar.endswith(".jar") else os.path.basename(jar)
+              data = open(jar, "rb").read()
+              out = req(f"{upload}?name={name}", data, "application/octet-stream")
+              print("uploaded", name, len(data), out.get("browser_download_url"))
+          PY

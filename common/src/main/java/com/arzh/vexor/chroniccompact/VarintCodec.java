@@ -1,0 +1,31 @@
+package com.arzh.vexor.chroniccompact;
+/** Unsigned LEB128 varints + zigzag for signed values, and delta encoding for cold int arrays.
+ * For cold/storage data; hot data should stay in direct primitive arrays. */
+public final class VarintCodec {
+    private VarintCodec(){}
+    public static int encodedLength(long unsigned){int n=1;while((unsigned>>>7)!=0){unsigned>>>=7;n++;}return n;}
+    /** Writes at {@code off}, returns bytes written. Buffer must have room (see encodedLength). */
+    public static int writeUnsigned(byte[] out,int off,long v){
+        int n=0; while(true){int b=(int)(v&0x7F);v>>>=7;if(v==0){out[off+n++]=(byte)b;return n;}out[off+n++]=(byte)(b|0x80);}
+    }
+    public static long readUnsigned(byte[] in,int off,int[] consumed){
+        long v=0;int shift=0,n=0;
+        while(true){if(off+n>=in.length)throw new IllegalArgumentException("truncated varint");
+            int b=in[off+n++]&0xFF; v|=((long)(b&0x7F))<<shift;
+            if((b&0x80)==0)break; shift+=7; if(shift>63)throw new IllegalArgumentException("varint too long");}
+        if(consumed!=null)consumed[0]=n; return v;
+    }
+    public static long zigzagEncode(long v){return (v<<1)^(v>>63);}
+    public static long zigzagDecode(long v){return (v>>>1)^-(v&1);}
+    /** Delta+zigzag varint encode. Returns a new exact-size array. */
+    public static byte[] encodeDeltas(int[] values){
+        byte[] tmp=new byte[Math.max(16,values.length*5)];int pos=0,prev=0;
+        for(int v:values){pos+=writeUnsigned(tmp,pos,zigzagEncode((long)v-prev));prev=v;}
+        byte[] out=new byte[pos];System.arraycopy(tmp,0,out,0,pos);return out;
+    }
+    public static int[] decodeDeltas(byte[] data,int count){
+        int[] out=new int[count];int[] used=new int[1];int pos=0;long prev=0;
+        for(int i=0;i<count;i++){prev+=zigzagDecode(readUnsigned(data,pos,used));pos+=used[0];out[i]=(int)prev;}
+        return out;
+    }
+}
