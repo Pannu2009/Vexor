@@ -20,17 +20,16 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class LevelWatchDeadMemoryTest {
 
-    static final class CountingWatcher implements LevelWatch {
-        final AtomicInteger calls = new AtomicInteger();
-        public void leakseal$levelChanged(
-                net.minecraft.client.multiplayer.ClientLevel level) {
-            calls.incrementAndGet();
-        }
+    // Lambdas only: the test classpath has no Minecraft classes, so
+    // the ClientLevel parameter type must never be named here.
+    static LevelWatch counting(AtomicInteger calls) {
+        return level -> calls.incrementAndGet();
     }
 
     @Test
     void duplicateWatchKeepsOneEntryAndOneCallback() {
-        CountingWatcher watcher = new CountingWatcher();
+        AtomicInteger calls = new AtomicInteger();
+        LevelWatch watcher = counting(calls);
         int before = LevelWatch.Registry.size();
         try {
             LevelWatch.watch(watcher);
@@ -38,7 +37,7 @@ class LevelWatchDeadMemoryTest {
             LevelWatch.watch(watcher);
             assertEquals(before + 1, LevelWatch.Registry.size());
             LevelWatch.Registry.dispatch(null);
-            assertEquals(1, watcher.calls.get());
+            assertEquals(1, calls.get());
         } finally {
             LevelWatch.unwatch(watcher);
         }
@@ -47,30 +46,29 @@ class LevelWatchDeadMemoryTest {
 
     @Test
     void throwingWatcherIsIsolatedAndCallbackMayRegister() {
-        CountingWatcher good = new CountingWatcher();
-        CountingWatcher late = new CountingWatcher();
+        AtomicInteger goodCalls = new AtomicInteger();
+        AtomicInteger lateCalls = new AtomicInteger();
+        LevelWatch good = counting(goodCalls);
+        LevelWatch late = counting(lateCalls);
         LevelWatch broken = level -> {
             throw new IllegalStateException("boom");
         };
-        LevelWatch registrar = new LevelWatch() {
-            public void leakseal$levelChanged(
-                    net.minecraft.client.multiplayer.ClientLevel level) {
-                // Registering from inside a callback must not throw
-                // (previously: concurrent modification under the lock).
-                LevelWatch.watch(late);
-            }
+        LevelWatch registrar = level -> {
+            // Registering from inside a callback must not throw
+            // (previously: concurrent modification under the lock).
+            LevelWatch.watch(late);
         };
         try {
             LevelWatch.watch(broken);
             LevelWatch.watch(registrar);
             LevelWatch.watch(good);
             assertDoesNotThrow(() -> LevelWatch.Registry.dispatch(null));
-            assertEquals(1, good.calls.get(),
+            assertEquals(1, goodCalls.get(),
                     "watcher after the throwing one still notified");
-            assertEquals(0, late.calls.get(),
+            assertEquals(0, lateCalls.get(),
                     "registered mid-dispatch: not called for this swap");
             LevelWatch.Registry.dispatch(null);
-            assertEquals(1, late.calls.get());
+            assertEquals(1, lateCalls.get());
         } finally {
             LevelWatch.unwatch(broken);
             LevelWatch.unwatch(registrar);
@@ -82,7 +80,7 @@ class LevelWatchDeadMemoryTest {
     @Test
     void unwatchUnknownAndNullAreNoOps() {
         int before = LevelWatch.Registry.size();
-        LevelWatch.unwatch(new CountingWatcher());
+        LevelWatch.unwatch(counting(new AtomicInteger()));
         LevelWatch.unwatch(null);
         LevelWatch.watch(null);
         assertEquals(before, LevelWatch.Registry.size());
