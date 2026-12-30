@@ -1,5 +1,6 @@
 package com.arzh.vexor.memoryfix.impl;
 
+import com.arzh.vexor.chroniccache.WeakCanonicalMap;
 import com.arzh.vexor.memoryfix.ducks.BlockStateCacheAccess;
 import com.arzh.vexor.memoryfix.hash.ArrayVoxelShapeHash;
 import com.arzh.vexor.memoryfix.hash.VoxelShapeHash;
@@ -15,13 +16,20 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
 import java.util.Arrays;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 public final class BlockStateCacheImpl {
-    private static final Map<ShapeKey, VoxelShape> COLLISION_SHAPES = new ConcurrentHashMap<>();
-    private static final Map<ShapeKey, OcclusionEntry> OCCLUSION_SHAPES = new ConcurrentHashMap<>();
-    private static final Map<FlagKey, boolean[]> FACE_STURDY_ARRAYS = new ConcurrentHashMap<>();
+    // Bounded weak tables: equal shapes/flag arrays collapse to one shared
+    // instance, held only while some block state's cache uses it. The old
+    // strong maps pinned every distinct shape for the life of the process,
+    // across world and datapack reloads. Caps are far above the distinct
+    // shape count of vanilla plus large packs; hitting one just leaves
+    // that state's shape unshared.
+    private static final WeakCanonicalMap<ShapeKey, VoxelShape> COLLISION_SHAPES =
+            new WeakCanonicalMap<>(32_768);
+    private static final WeakCanonicalMap<ShapeKey, OcclusionEntry> OCCLUSION_SHAPES =
+            new WeakCanonicalMap<>(32_768);
+    private static final WeakCanonicalMap<FlagKey, boolean[]> FACE_STURDY_ARRAYS =
+            new WeakCanonicalMap<>(4_096);
     private static final ThreadLocal<BlockStateCacheAccess> PREVIOUS_CACHE = new ThreadLocal<>();
     private static volatile MethodHandle cacheGetter;
 
@@ -33,12 +41,14 @@ public final class BlockStateCacheImpl {
     }
 
     public static void deduplicateCachePost(BlockStateBase state) {
+        // Always clear, even on the null path: a stale ThreadLocal entry
+        // would pin the previous state's cache on this thread.
+        BlockStateCacheAccess previous = PREVIOUS_CACHE.get();
+        PREVIOUS_CACHE.remove();
         BlockStateCacheAccess fresh = readCache(state);
         if (fresh == null) {
             return;
         }
-        BlockStateCacheAccess previous = PREVIOUS_CACHE.get();
-        PREVIOUS_CACHE.set(null);
         shareCollisionShape(fresh, previous);
         shareOcclusionShapes(fresh, previous);
         shareFaceSturdy(fresh, previous);
@@ -51,7 +61,7 @@ public final class BlockStateCacheImpl {
         if (previous != null && VoxelShapeHash.INSTANCE.equals(previous.getCollisionShape(), freshShape)) {
             kept = previous.getCollisionShape();
         } else if (freshShape instanceof ArrayVSAccess) {
-            kept = COLLISION_SHAPES.computeIfAbsent(new ShapeKey(freshShape), key -> key.shape);
+            kept = COLLISION_SHAPES.putIfAbsentCanonical(new ShapeKey(freshShape), freshShape);
         } else {
             kept = freshShape;
         }
@@ -74,8 +84,7 @@ public final class BlockStateCacheImpl {
         }
         if (kept == null) {
             OcclusionEntry candidate = new OcclusionEntry(freshDelegate, fresh.getOcclusionShapes());
-            OcclusionEntry existing = OCCLUSION_SHAPES.putIfAbsent(new ShapeKey(freshDelegate), candidate);
-            kept = existing != null ? existing : candidate;
+            kept = OCCLUSION_SHAPES.putIfAbsentCanonical(new ShapeKey(freshDelegate), candidate);
         }
         adoptInternals(kept.delegate, freshDelegate);
         fresh.setOcclusionShapes(kept.occlusionShapes);
@@ -88,7 +97,7 @@ public final class BlockStateCacheImpl {
         if (previous != null && Arrays.equals(previous.getFaceSturdy(), freshFlags)) {
             kept = previous.getFaceSturdy();
         } else {
-            kept = FACE_STURDY_ARRAYS.computeIfAbsent(new FlagKey(freshFlags), key -> key.flags);
+            kept = FACE_STURDY_ARRAYS.putIfAbsentCanonical(new FlagKey(freshFlags), freshFlags);
         }
         fresh.setFaceSturdy(kept);
     }

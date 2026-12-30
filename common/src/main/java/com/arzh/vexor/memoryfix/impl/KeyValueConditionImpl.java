@@ -1,5 +1,6 @@
 package com.arzh.vexor.memoryfix.impl;
 
+import com.arzh.vexor.chroniccache.WeakCanonicalMap;
 import com.arzh.vexor.memoryfix.util.PredicateHelper;
 import com.google.common.base.Splitter;
 import net.minecraft.world.level.block.Block;
@@ -9,13 +10,16 @@ import net.minecraft.world.level.block.state.properties.Property;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 
 public final class KeyValueConditionImpl {
-    private static final Map<LeafKey, Predicate<BlockState>> LEAF_PREDICATES = new ConcurrentHashMap<>();
+    // Bounded weak tables: a shared predicate lives only while a model
+    // holds it, instead of being pinned by a static map until reload.
+    private static final WeakCanonicalMap<LeafKey, Predicate<BlockState>> LEAF_PREDICATES =
+            new WeakCanonicalMap<>(16_384);
+    private static final WeakCanonicalMap<Predicate<BlockState>, Predicate<BlockState>> NEGATED =
+            new WeakCanonicalMap<>(16_384);
 
     private KeyValueConditionImpl() {
     }
@@ -47,7 +51,9 @@ public final class KeyValueConditionImpl {
             PredicateHelper.canonize(parts);
             matched = Deduplicator.or(parts);
         }
-        return invert ? matched.negate() : matched;
+        // Share one negated wrapper per shared predicate instead of
+        // allocating a fresh one on every inverted condition.
+        return invert ? NEGATED.canonicalize(matched, matched::negate) : matched;
     }
 
     private static <T extends Comparable<T>> Predicate<BlockState> leafPredicate(
@@ -60,11 +66,10 @@ public final class KeyValueConditionImpl {
                     subValue, key, container.getOwner(), value));
         }
         LeafKey leafKey = new LeafKey(property, parsed.get());
-        return LEAF_PREDICATES.computeIfAbsent(leafKey, k -> {
-            Property<?> prop = k.property();
-            Comparable<?> expected = k.value();
-            return state -> expected.equals(state.getValue(prop));
-        });
+        // The lambda captures leafKey itself, so the weak entry lives
+        // exactly as long as some model holds the shared predicate.
+        return LEAF_PREDICATES.canonicalize(leafKey,
+                () -> state -> leafKey.value().equals(state.getValue(leafKey.property())));
     }
 
     private record LeafKey(Property<?> property, Comparable<?> value) {

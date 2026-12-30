@@ -1,7 +1,7 @@
 # Vexor Architecture 3.0
 
 Vexor is a Minecraft 1.21.1 client optimization mod for NeoForge 21.1.x
-(version 26.4). This document describes how the Chronic suite and the
+(version 26.5). This document describes how the Chronic suite and the
 ChronicX terrain renderer fit together: who depends on whom, how the
 runtime lifecycle flows from Minecraft into the ChronicBrain scheduler,
 how caches move data, and the five stages of a ChronicX frame.

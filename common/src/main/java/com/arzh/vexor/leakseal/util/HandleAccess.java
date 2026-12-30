@@ -11,19 +11,32 @@ import java.lang.invoke.VarHandle;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Small helper for reaching private members of game and loader classes
- * through method handles. Private lookups are cached per class; a failed
- * lookup is logged and reported as null so callers decide how to fail.
+ * through method handles. Private lookups are cached per class in a
+ * {@link ClassValue}, so a cached lookup lives exactly as long as its
+ * class and never pins a class (or its class loader) in a static map
+ * after the owning mod/level is gone. A failed lookup is logged and
+ * reported as null so callers decide how to fail.
  */
 public final class HandleAccess {
 
     private static final Logger LOGGER = LogManager.getLogger("Vexor-LeakSeal");
     private static final MethodHandles.Lookup SELF = MethodHandles.lookup();
-    private static final Map<Class<?>, MethodHandles.Lookup> LOOKUPS = new ConcurrentHashMap<>();
+    private static final ClassValue<MethodHandles.Lookup> LOOKUPS =
+            new ClassValue<>() {
+                @Override
+                protected MethodHandles.Lookup computeValue(Class<?> owner) {
+                    try {
+                        return MethodHandles.privateLookupIn(owner, SELF);
+                    } catch (IllegalAccessException denied) {
+                        LOGGER.warn("Private lookup denied for {}",
+                                owner.getName());
+                        return null;
+                    }
+                }
+            };
 
     private HandleAccess() {
     }
@@ -85,18 +98,7 @@ public final class HandleAccess {
 
     @Nullable
     private static MethodHandles.Lookup lookupIn(Class<?> owner) {
-        MethodHandles.Lookup cached = LOOKUPS.get(owner);
-        if (cached != null) {
-            return cached;
-        }
-        try {
-            MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(owner, SELF);
-            LOOKUPS.put(owner, lookup);
-            return lookup;
-        } catch (IllegalAccessException denied) {
-            LOGGER.warn("Private lookup denied for {}", owner.getName());
-            return null;
-        }
+        return owner == null ? null : LOOKUPS.get(owner);
     }
 
     @Nullable

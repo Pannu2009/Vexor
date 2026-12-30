@@ -37,10 +37,23 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * {@code System.gc()}, no chunk unload, no gameplay-state mutation.
  * Calls arrive on the sampler thread; module interfaces require
  * non-blocking hand-offs, so no Minecraft state is touched off-thread.
+ *
+ * <p>Dead-memory hygiene: lane lists hold strong references (builder
+ * lanes such as anonymous trimmers/gates may be owned by nothing
+ * else, so weakening them would silently drop live lanes). Instead
+ * registration is de-duplicated by identity and capped per lane kind,
+ * so re-wiring the same lane on every level load — or a buggy host
+ * registering fresh lanes forever — cannot grow retention without
+ * bound, and every lane kind has a remove path so a level-scoped lane
+ * can detach on unload instead of pinning its level through the
+ * brain. Removing a lane while budgets are cut restores that lane
+ * first (guarded), so it is never left capped after detaching.
  */
 final class ActionLadder {
 
     static final String MODULE = "ChronicBrain";
+    /** Hard bound per lane kind; real wiring uses a handful. */
+    static final int MAX_LANES_PER_KIND = 64;
     private static final double EPSILON = 1e-9;
 
     private final List<MemoryTrimmer> trimmers = new CopyOnWriteArrayList<>();
@@ -50,6 +63,9 @@ final class ActionLadder {
     private final List<MaintenanceTask> maintenanceTasks = new CopyOnWriteArrayList<>();
     private final ChronicLog log;
     private final long restoreIntervalMs;
+    /** Serialises lane-list mutation; iteration stays lock-free over
+     *  the copy-on-write snapshots. */
+    private final Object laneLock = new Object();
 
     // Currently dispatched lane values. 1.0 = untouched budget.
     private double appliedBackground = 1.0;
@@ -66,13 +82,84 @@ final class ActionLadder {
                  List<BackgroundGate> backgroundGates,
                  List<MaintenanceTask> maintenanceTasks,
                  long restoreIntervalMs, ChronicLog log) {
-        this.trimmers.addAll(trimmers);
-        this.meshingGates.addAll(meshingGates);
-        this.distanceCaps.addAll(distanceCaps);
-        this.backgroundGates.addAll(backgroundGates);
-        this.maintenanceTasks.addAll(maintenanceTasks);
         this.restoreIntervalMs = Math.max(0L, restoreIntervalMs);
         this.log = log;
+        addInitial(this.trimmers, trimmers, "trimmer");
+        addInitial(this.meshingGates, meshingGates, "meshingGate");
+        addInitial(this.distanceCaps, distanceCaps, "distanceCap");
+        addInitial(this.backgroundGates, backgroundGates, "backgroundGate");
+        addInitial(this.maintenanceTasks, maintenanceTasks, "maintenanceTask");
+    }
+
+    /** Builder lanes: same identity dedupe and cap as live lanes, but
+     *  no dispatched-marker reset (nothing dispatched yet). */
+    private <T> void addInitial(List<T> lanes, List<T> initial, String kind) {
+        if (initial == null) {
+            return;
+        }
+        for (T lane : initial) {
+            addUnique(lanes, lane, kind);
+        }
+    }
+
+    /**
+     * Add {@code lane} unless the identical instance is already
+     * registered. Returns true when the lane is registered after the
+     * call (added now or already present), false for null or when the
+     * per-kind cap refuses it (existing lanes keep working).
+     */
+    private <T> boolean addUnique(List<T> lanes, T lane, String kind) {
+        if (lane == null) {
+            return false;
+        }
+        synchronized (laneLock) {
+            for (T current : lanes) {
+                if (current == lane) {
+                    return true;
+                }
+            }
+            if (lanes.size() >= MAX_LANES_PER_KIND) {
+                try {
+                    log.warn(MODULE, "lane cap reached, refusing new "
+                            + kind + " (cap=" + MAX_LANES_PER_KIND
+                            + "); existing lanes unaffected");
+                } catch (Throwable ignored) {
+                }
+                return false;
+            }
+            lanes.add(lane);
+            return true;
+        }
+    }
+
+    /** Identity removal; true when the lane was registered. */
+    private <T> boolean removeIdentity(List<T> lanes, T lane) {
+        if (lane == null) {
+            return false;
+        }
+        synchronized (laneLock) {
+            boolean present = false;
+            for (T current : lanes) {
+                if (current == lane) {
+                    present = true;
+                    break;
+                }
+            }
+            if (!present) {
+                return false;
+            }
+            // Rebuild without the lane instead of remove(Object), whose
+            // equals() semantics could drop a different, equal lane.
+            List<T> kept = new java.util.ArrayList<>(lanes.size() - 1);
+            for (T current : lanes) {
+                if (current != lane) {
+                    kept.add(current);
+                }
+            }
+            lanes.clear();
+            lanes.addAll(kept);
+            return true;
+        }
     }
 
     // Live registration: host lanes (ChronicX meshing, distance caps)
@@ -80,40 +167,119 @@ final class ActionLadder {
     // safe from any thread; a late lane picks up the current decision
     // on the next tick because dispatch is change-based per lane value
     // and registration resets the dispatched marker for its lane.
-    void addTrimmer(MemoryTrimmer trimmer) {
-        if (trimmer != null) {
-            trimmers.add(trimmer);
+    boolean addTrimmer(MemoryTrimmer trimmer) {
+        boolean registered = addUnique(trimmers, trimmer, "trimmer");
+        if (registered) {
             appliedCacheKeep = Double.NaN; // force re-dispatch
             appliedClearSoft = false;
         }
+        return registered;
     }
 
-    void addMeshingGate(MeshingGate gate) {
-        if (gate != null) {
-            meshingGates.add(gate);
+    boolean addMeshingGate(MeshingGate gate) {
+        boolean registered = addUnique(meshingGates, gate, "meshingGate");
+        if (registered) {
             appliedChunkOrder = null; // force re-dispatch
         }
+        return registered;
     }
 
-    void addDistanceCap(DistanceCap cap) {
-        if (cap != null) {
-            distanceCaps.add(cap);
+    boolean addDistanceCap(DistanceCap cap) {
+        boolean registered = addUnique(distanceCaps, cap, "distanceCap");
+        if (registered) {
             appliedExtraRender = Double.NaN;
         }
+        return registered;
     }
 
-    void addBackgroundGate(BackgroundGate gate) {
-        if (gate != null) {
-            backgroundGates.add(gate);
+    boolean addBackgroundGate(BackgroundGate gate) {
+        boolean registered = addUnique(backgroundGates, gate, "backgroundGate");
+        if (registered) {
             appliedBackground = Double.NaN;
         }
+        return registered;
     }
 
-    void addMaintenanceTask(MaintenanceTask task) {
-        if (task != null) {
-            maintenanceTasks.add(task);
-        }
+    boolean addMaintenanceTask(MaintenanceTask task) {
+        return addUnique(maintenanceTasks, task, "maintenanceTask");
     }
+
+    // Removal (level unload / host teardown): detach the lane so the
+    // brain stops retaining it, restoring its budget first when the
+    // brain is actively dispatching (restore=false in observe-only,
+    // where nothing was ever cut). Markers reset so remaining lanes
+    // re-receive the current decision on the next tick even if a tick
+    // raced the removal. Returns true when the lane was registered.
+
+    boolean removeTrimmer(MemoryTrimmer trimmer, boolean restore) {
+        appliedCacheKeep = Double.NaN;
+        boolean removed = removeIdentity(trimmers, trimmer);
+        if (removed) {
+            appliedCacheKeep = Double.NaN;
+            appliedClearSoft = false;
+            if (restore) {
+                guard("trimmer-remove-restore",
+                        () -> trimmer.trimToFraction(1.0));
+            }
+        }
+        return removed;
+    }
+
+    boolean removeMeshingGate(MeshingGate gate, boolean restore) {
+        appliedChunkOrder = null;
+        boolean removed = removeIdentity(meshingGates, gate);
+        if (removed) {
+            appliedChunkOrder = null;
+            if (restore) {
+                guard("meshing-remove-restore", () -> {
+                    gate.setPausedExceptVisible(false);
+                    gate.setPaused(false);
+                    gate.setWorkerCap(MeshingGate.UNCAPPED);
+                    gate.setChunkOrder(MeshingGate.ChunkOrder.FIFO,
+                            MeshingGate.NO_RADIUS_LIMIT);
+                });
+            }
+        }
+        return removed;
+    }
+
+    boolean removeDistanceCap(DistanceCap cap, boolean restore) {
+        appliedExtraRender = Double.NaN;
+        boolean removed = removeIdentity(distanceCaps, cap);
+        if (removed) {
+            appliedExtraRender = Double.NaN;
+            if (restore) {
+                guard("distance-remove-restore", () -> {
+                    cap.clearCaps();
+                    cap.setExtraRenderBudgetFraction(1.0);
+                });
+            }
+        }
+        return removed;
+    }
+
+    boolean removeBackgroundGate(BackgroundGate gate, boolean restore) {
+        appliedBackground = Double.NaN;
+        boolean removed = removeIdentity(backgroundGates, gate);
+        if (removed) {
+            appliedBackground = Double.NaN;
+            if (restore) {
+                guard("background-remove-restore",
+                        () -> gate.setBackgroundBudgetFraction(1.0));
+            }
+        }
+        return removed;
+    }
+
+    boolean removeMaintenanceTask(MaintenanceTask task) {
+        return removeIdentity(maintenanceTasks, task);
+    }
+
+    int trimmerCount() { return trimmers.size(); }
+    int meshingGateCount() { return meshingGates.size(); }
+    int distanceCapCount() { return distanceCaps.size(); }
+    int backgroundGateCount() { return backgroundGates.size(); }
+    int maintenanceTaskCount() { return maintenanceTasks.size(); }
 
     /** State layer: meshing + distance caps, on transition. */
     void applyState(PressureState state) {
@@ -322,6 +488,7 @@ final class ActionLadder {
                     MeshingGate.NO_RADIUS_LIMIT));
         }
         lastRestoreMs = Long.MIN_VALUE;
+        lastMaintenanceMs = Long.MIN_VALUE;
     }
 
     private void trimAll(double fraction) {

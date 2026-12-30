@@ -245,6 +245,7 @@ public final class ChronicSuiteInit {
     }
     public static void onLevelUnload() {
         ChronicBrain b = brain; if (b != null) b.onLevelUnload();
+        BoundedLoadScheduler l = loader; if (l != null) guard("ChronicLoad:levelUnload", l::onLoadComplete);
     }
     /** Current brain phase, null before init / after shutdown. */
     public static ChronicBrain.BrainPhase phase() {

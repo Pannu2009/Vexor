@@ -14,7 +14,10 @@ import java.util.Objects;
  */
 public final class PhaseScope implements AutoCloseable {
     private final String name;
-    private final Deque<Runnable> releases = new ArrayDeque<>();
+    // Non-final: close() swaps in a fresh deque so the grown backing
+    // array (sized to the phase's peak release count) is dropped too,
+    // not just emptied, if the scope object itself is retained.
+    private Deque<Runnable> releases = new ArrayDeque<>();
     private boolean closed;
 
     public PhaseScope(String name) { this.name = Objects.requireNonNull(name, "name"); }
@@ -45,6 +48,7 @@ public final class PhaseScope implements AutoCloseable {
                 if (first == null) first = e; else first.addSuppressed(e);
             }
         }
+        releases = new ArrayDeque<>();
         if (first != null) throw first;
     }
 }

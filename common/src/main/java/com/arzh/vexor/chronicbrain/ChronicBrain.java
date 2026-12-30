@@ -51,6 +51,11 @@ public final class ChronicBrain {
 
     public static final String MODULE = "ChronicBrain";
     private static final int HISTORY_LIMIT = 64;
+    /** Hard bound on pressure listeners; real wiring uses a handful.
+     *  Registration is identity-de-duplicated and capped so repeated
+     *  host re-wiring cannot retain listeners (and whatever they
+     *  capture, e.g. a level) without bound. */
+    static final int MAX_LISTENERS = 64;
 
     /**
      * Operator-facing phase: the pressure state, except RECOVERY
@@ -94,7 +99,49 @@ public final class ChronicBrain {
         this.ladder = new ActionLadder(builder.trimmers, builder.meshingGates,
                 builder.distanceCaps, builder.backgroundGates,
                 builder.maintenanceTasks, config.dwellMs(), log);
-        this.listeners.addAll(builder.listeners);
+        for (PressureListener listener : builder.listeners) {
+            addListenerUnique(listener);
+        }
+    }
+
+    /** Identity-de-duplicated, capped listener add. True when the
+     *  listener is registered after the call. */
+    private boolean addListenerUnique(PressureListener listener) {
+        if (listener == null) {
+            return false;
+        }
+        synchronized (listeners) {
+            for (PressureListener current : listeners) {
+                if (current == listener) {
+                    return true;
+                }
+            }
+            if (listeners.size() >= MAX_LISTENERS) {
+                try {
+                    log.warn(MODULE, "listener cap reached, refusing new "
+                            + "pressure listener (cap=" + MAX_LISTENERS
+                            + "); existing listeners unaffected");
+                } catch (Throwable ignored) {
+                }
+                return false;
+            }
+            listeners.add(listener);
+            return true;
+        }
+    }
+
+    /** Identity-de-duplicated builder add (no cap warning: the
+     *  constructor/ladder apply the cap when the brain is built). */
+    private static <T> void addBuilderUnique(List<T> lanes, T lane) {
+        if (lane == null) {
+            return;
+        }
+        for (T current : lanes) {
+            if (current == lane) {
+                return;
+            }
+        }
+        lanes.add(lane);
     }
 
     public static Builder builder(BrainConfig config, MetricsSource source) {
@@ -124,37 +171,27 @@ public final class ChronicBrain {
         }
 
         public Builder trimmer(MemoryTrimmer trimmer) {
-            if (trimmer != null) {
-                trimmers.add(trimmer);
-            }
+            addBuilderUnique(trimmers, trimmer);
             return this;
         }
 
         public Builder meshingGate(MeshingGate gate) {
-            if (gate != null) {
-                meshingGates.add(gate);
-            }
+            addBuilderUnique(meshingGates, gate);
             return this;
         }
 
         public Builder distanceCap(DistanceCap cap) {
-            if (cap != null) {
-                distanceCaps.add(cap);
-            }
+            addBuilderUnique(distanceCaps, cap);
             return this;
         }
 
         public Builder backgroundGate(BackgroundGate gate) {
-            if (gate != null) {
-                backgroundGates.add(gate);
-            }
+            addBuilderUnique(backgroundGates, gate);
             return this;
         }
 
         public Builder maintenanceTask(MaintenanceTask task) {
-            if (task != null) {
-                maintenanceTasks.add(task);
-            }
+            addBuilderUnique(maintenanceTasks, task);
             return this;
         }
 
@@ -165,9 +202,7 @@ public final class ChronicBrain {
         }
 
         public Builder listener(PressureListener listener) {
-            if (listener != null) {
-                listeners.add(listener);
-            }
+            addBuilderUnique(listeners, listener);
             return this;
         }
 
@@ -292,6 +327,7 @@ public final class ChronicBrain {
         previousTickState = PressureState.NORMAL;
         recovering = false;
         restoring = false;
+        clearStaleSignals();
         try {
             log.error(MODULE, "internal fault, ChronicBrain disabled for this "
                     + "session (fail-open, game untouched): " + cause);
@@ -310,6 +346,7 @@ public final class ChronicBrain {
         previousTickState = PressureState.NORMAL;
         recovering = false;
         restoring = false;
+        clearStaleSignals();
     }
 
     public boolean isRunning() { return running; }
@@ -323,36 +360,96 @@ public final class ChronicBrain {
         previousTickState = PressureState.NORMAL;
         recovering = false;
         restoring = false;
+        clearStaleSignals();
+    }
+
+    /**
+     * Drop per-level sampled state on unload/stop/fault: the last
+     * snapshot and behavior decision describe the old level, and host
+     * lanes polling {@link #lastBehavior()} must not keep applying a
+     * stale budget cut to the next level. Peak score and the bounded
+     * transition history stay for the crash dump.
+     */
+    private void clearStaleSignals() {
+        lastSnapshot = null;
+        lastBehavior = null;
         lastSummaryMs = Long.MIN_VALUE;
     }
 
     // ---- live lane registration (host lanes may start later) ----
 
-    public void registerTrimmer(MemoryTrimmer trimmer) {
-        ladder.addTrimmer(trimmer);
+    /** Register a lane (identity-de-duplicated, capped per kind).
+     *  Returns true when the lane is registered after the call. */
+    public boolean registerTrimmer(MemoryTrimmer trimmer) {
+        return ladder.addTrimmer(trimmer);
     }
 
-    public void registerMeshingGate(MeshingGate gate) {
-        ladder.addMeshingGate(gate);
+    public boolean registerMeshingGate(MeshingGate gate) {
+        return ladder.addMeshingGate(gate);
     }
 
-    public void registerDistanceCap(DistanceCap cap) {
-        ladder.addDistanceCap(cap);
+    public boolean registerDistanceCap(DistanceCap cap) {
+        return ladder.addDistanceCap(cap);
     }
 
-    public void registerBackgroundGate(BackgroundGate gate) {
-        ladder.addBackgroundGate(gate);
+    public boolean registerBackgroundGate(BackgroundGate gate) {
+        return ladder.addBackgroundGate(gate);
     }
 
-    public void registerMaintenanceTask(MaintenanceTask task) {
-        ladder.addMaintenanceTask(task);
+    public boolean registerMaintenanceTask(MaintenanceTask task) {
+        return ladder.addMaintenanceTask(task);
     }
 
-    public void registerListener(PressureListener listener) {
-        if (listener != null) {
-            synchronized (listeners) {
-                listeners.add(listener);
+    public boolean registerListener(PressureListener listener) {
+        return addListenerUnique(listener);
+    }
+
+    // Unregister (level unload / host teardown): the brain stops
+    // retaining the lane/listener, so a level-scoped lane no longer
+    // pins its level through the brain. While actively dispatching,
+    // the lane's budget is restored before detaching; in observe-only
+    // nothing was cut, so nothing is called. Returns true when the
+    // lane/listener was registered.
+
+    public boolean unregisterTrimmer(MemoryTrimmer trimmer) {
+        return ladder.removeTrimmer(trimmer, !config.observeOnly());
+    }
+
+    public boolean unregisterMeshingGate(MeshingGate gate) {
+        return ladder.removeMeshingGate(gate, !config.observeOnly());
+    }
+
+    public boolean unregisterDistanceCap(DistanceCap cap) {
+        return ladder.removeDistanceCap(cap, !config.observeOnly());
+    }
+
+    public boolean unregisterBackgroundGate(BackgroundGate gate) {
+        return ladder.removeBackgroundGate(gate, !config.observeOnly());
+    }
+
+    public boolean unregisterMaintenanceTask(MaintenanceTask task) {
+        return ladder.removeMaintenanceTask(task);
+    }
+
+    public boolean unregisterListener(PressureListener listener) {
+        if (listener == null) {
+            return false;
+        }
+        synchronized (listeners) {
+            for (int i = 0; i < listeners.size(); i++) {
+                if (listeners.get(i) == listener) {
+                    listeners.remove(i);
+                    return true;
+                }
             }
+            return false;
+        }
+    }
+
+    /** Registered pressure-listener count (diagnostics/tests). */
+    int listenerCount() {
+        synchronized (listeners) {
+            return listeners.size();
         }
     }
 
@@ -473,7 +570,7 @@ public final class ChronicBrain {
         }
         out.append(" history=[");
         boolean first = true;
-        for (PressureStateMachine.Transition t : history) {
+        for (PressureStateMachine.Transition t : history()) {
             if (!first) {
                 out.append(", ");
             }
