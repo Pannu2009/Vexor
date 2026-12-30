@@ -103,3 +103,186 @@ public final class ChronicSuiteInit {
             };
             // Live actions on unless caller config says observe (safe mode);
             BrainConfig cfg = brainConfig == null ? BrainConfig.defaults().withObserveOnly(false) : brainConfig;
+            CacheRegistry registry = c;
+            BoundedLoadScheduler loadLane = l;
+            ChronicStream<String,Object> streamLane = st;
+            ChronicStore storeLane = s;
+            ChronicDisk diskLane = d;
+            PressureSampler ps = new PressureSampler(null, cfg.heapBudgetMb());
+            b = ChronicBrain.builder(cfg, ps)
+                .log(log)
+                .trimmer(new MemoryTrimmer(){
+                    public void trimToFraction(double f){registry.trimAllToFraction(f);}
+                    public void clearSoftCaches(){registry.clearSoftCaches();}
+                    public String name(){return "ChronicCache";}})
+                .backgroundGate(fraction -> {
+                    loadLane.setPumpBudgetFraction(fraction);
+                    streamLane.setPumpBudgetFraction(fraction);
+                })
+                .maintenanceTask(new MaintenanceTask() {
+                    public String name() { return "ChronicSuite"; }
+                    public void runSlice(long budgetMs) {
+                        ExecutorService exec = maintenanceExecutor;
+                        if (exec == null || exec.isShutdown()) return;
+                        exec.execute(() -> {
+                            guard("ChronicStore:maintenance",
+                                () -> storeLane.drainDeletions(4096));
+                            if (diskLane != null) guard("ChronicDisk:maintenance",
+                                diskLane::enforceLimit);
+                        });
+                    }
+                })
+                .build();
+            caches=c; store=s; loader=l; stream=st; disk=d; bridge=br;
+            sections=sec; interner=intern; derivedCache=derived; sampler=ps; brain=b;
+            maintenanceExecutor = Executors.newSingleThreadExecutor(r -> {
+                Thread th = new Thread(r, "vexor-chronic-maintenance");
+                th.setDaemon(true); th.setPriority(Math.max(Thread.MIN_PRIORITY, 3));
+                return th;
+            });
+            b.start();
+            if (cfg.enabled()) {
+                executor = Executors.newSingleThreadScheduledExecutor(r -> {
+                    Thread th = new Thread(r, "vexor-chronicbrain-sampler");
+                    th.setDaemon(true); th.setPriority(Math.max(Thread.MIN_PRIORITY, 3));
+                    return th;
+                });
+                long interval = cfg.sampleIntervalMs();
+                future = executor.scheduleWithFixedDelay(() -> {
+                    try {
+                        ChronicBrain cur = brain;
+                        if (cur == null || cur.isDisabled()) { shutdown(); return; }
+                        cur.tick(System.currentTimeMillis());
+                    } catch (Throwable ignored) {}
+                }, interval, interval, TimeUnit.MILLISECONDS);
+                hook = new Thread(ChronicSuiteInit::shutdown, "vexor-chronicbrain-shutdown");
+                try { Runtime.getRuntime().addShutdownHook(hook); } catch (Throwable ignored) {}
+            }
+        } catch (Throwable t) {
+            brain=null; caches=null; store=null; loader=null; stream=null;
+            disk=null; bridge=null; sections=null; interner=null; derivedCache=null;
+            sampler=null;
+            if (maintenanceExecutor != null) {
+                maintenanceExecutor.shutdownNow(); maintenanceExecutor=null;
+            }
+            if (b != null) { try { b.stop(); } catch (Throwable ignored) {} }
+            closeAll(l, st, c, s, d, sec, intern);
+            try { DebugModule.recordThrowable("ChronicBrain:init", t); } catch (Throwable ignored) {}
+        }
+    }
+    public static synchronized void shutdown() {
+        if (future != null) { future.cancel(false); future=null; }
+        if (executor != null) { executor.shutdownNow(); executor=null; }
+        if (maintenanceExecutor != null) {
+            maintenanceExecutor.shutdownNow(); maintenanceExecutor=null;
+        }
+        if (hook != null) {
+            try { Runtime.getRuntime().removeShutdownHook(hook); } catch (Throwable ignored) {}
+            hook=null;
+        }
+        ChronicBrain b = brain; CacheRegistry c = caches; ChronicStore s = store;
+        BoundedLoadScheduler l = loader; ChronicStream<String,Object> st = stream;
+        ChronicDisk d = disk; SectionStore sec = sections; IdInterner<String> intern = interner;
+        brain=null; caches=null; store=null; loader=null; stream=null;
+        disk=null; bridge=null; sections=null; interner=null; derivedCache=null;
+        sampler=null;
+        if (b != null) { try { b.stop(); } catch (Throwable ignored) {} }
+        closeAll(l, st, c, s, d, sec, intern);
+    }
+    private static void closeAll(BoundedLoadScheduler l, ChronicStream<String,Object> st,
+            CacheRegistry c, ChronicStore s, ChronicDisk d,
+            SectionStore sec, IdInterner<String> intern) {
+        if (l != null) guard("ChronicLoad:shutdown", () -> l.cancelAllQueued());
+        if (st != null) guard("ChronicStream:shutdown", () -> {
+            st.cancelQueuedIf(h -> true); st.evictToBudget(0); });
+        if (c != null) guard("ChronicCache:shutdown", c::clearSoftCaches);
+        if (s != null) guard("ChronicStore:shutdown", () -> {
+            ChronicStore.LeakReport leaks = s.close();
+            s.drainDeletions(Integer.MAX_VALUE);
+            if (!leaks.isClean()) DebugModule.warn("ChronicStore",
+                "shutdown leaks: " + leaks.liveBlobs() + " blobs, "
+                + leaks.liveBytes() + " bytes, " + leaks.namedStillHeld().size()
+                + " named still held");
+        });
+        if (d != null) guard("ChronicDisk:shutdown", () -> d.enforceLimit());
+        if (sec != null) guard("ChronicCompact:shutdown", sec::clear);
+        if (intern != null) guard("ChronicCompact:shutdown", intern::clear);
+    }
+    private interface Guarded { void run() throws Exception; }
+    private static void guard(String context, Guarded action) {
+        try { action.run(); }
+        catch (Throwable t) {
+            try { DebugModule.recordThrowable(context, t); } catch (Throwable ignored) {}
+        }
+    }
+    private static Trimable storeTrimable(ChronicStore s) {
+        return new Trimable() {
+            public String name() { return "ChronicStore"; }
+            public void trimToFraction(double f) { s.drainDeletions(Integer.MAX_VALUE); }
+            public void clearSoftCaches() { s.drainDeletions(Integer.MAX_VALUE); }
+            public CacheMetrics metrics() {
+                ChronicStore.Snapshot snap = s.snapshot();
+                return new CacheMetrics(snap.dedupHits(), 0, 0, 0, 0,
+                    snap.liveBytes(), 0, snap.liveBlobs(), 0);
+            }
+        };
+    }
+    private static Trimable streamTrimable(ChronicStream<String,Object> st) {
+        return new Trimable() {
+            public String name() { return "ChronicStream"; }
+            public void trimToFraction(double f) {
+                double keep = Math.max(0, Math.min(1, f));
+                st.evictToBudget((long) (st.residentBytes() * keep));
+            }
+            public void clearSoftCaches() { st.evictToBudget(0); }
+            public CacheMetrics metrics() {
+                ChronicStream.Stats stats = st.stats();
+                return new CacheMetrics(stats.loaded(), stats.failed(),
+                    stats.demanded(), stats.evicted(), 0,
+                    stats.residentBytes(), 0, stats.queued(), 0);
+            }
+        };
+    }
+    public static void onLevelUnload() {
+        ChronicBrain b = brain; if (b != null) b.onLevelUnload();
+    }
+    /** Current brain phase, null before init / after shutdown. */
+    public static ChronicBrain.BrainPhase phase() {
+        ChronicBrain b = brain; return b == null ? null : b.phase();
+    }
+    /** Host lanes may start after the suite; false when brain absent. */
+    public static boolean registerMeshingGate(MeshingGate gate) {
+        ChronicBrain b = brain; if (b == null || gate == null) return false;
+        b.registerMeshingGate(gate); return true;
+    }
+    public static boolean registerDistanceCap(DistanceCap cap) {
+        ChronicBrain b = brain; if (b == null || cap == null) return false;
+        b.registerDistanceCap(cap); return true;
+    }
+    public static boolean registerBackgroundGate(BackgroundGate gate) {
+        ChronicBrain b = brain; if (b == null || gate == null) return false;
+        b.registerBackgroundGate(gate); return true;
+    }
+    public static boolean registerMaintenanceTask(MaintenanceTask task) {
+        ChronicBrain b = brain; if (b == null || task == null) return false;
+        b.registerMaintenanceTask(task); return true;
+    }
+    /** Attach CPU/GPU/idle host signals to brain and sampler. */
+    public static boolean setHostSignals(HostSignals signals) {
+        ChronicBrain b = brain; if (b == null) return false;
+        b.setHostSignals(signals);
+        PressureSampler ps = sampler; if (ps != null) ps.setHostSignals(signals);
+        return true;
+    }
+    public static ChronicBrain brain(){return brain;}
+    public static CacheRegistry caches(){return caches;}
+    public static ChronicStore store(){return store;}
+    public static BoundedLoadScheduler loader(){return loader;}
+    public static ChronicStream<String,Object> stream(){return stream;}
+    public static ChronicDisk disk(){return disk;}
+    public static ChronicStoreDiskBridge diskBridge(){return bridge;}
+    public static SectionStore sectionStore(){return sections;}
+    public static IdInterner<String> idInterner(){return interner;}
+    public static WeightedCache<String,byte[]> derivedCache(){return derivedCache;}
+    public static ScratchBuffers scratch(){return ScratchBuffers.current();}
+}
