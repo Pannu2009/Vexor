@@ -57,6 +57,8 @@ public final class ChronicBrain {
     private volatile int lastScore;
     private volatile int peakScore;
     private volatile MetricsSnapshot lastSnapshot;
+    private volatile BehaviorPolicy.Decision lastBehavior;
+    private PressureState previousTickState = PressureState.NORMAL;
     private long lastSummaryMs = Long.MIN_VALUE;
 
     private ChronicBrain(Builder builder) {
@@ -154,6 +156,14 @@ public final class ChronicBrain {
 
             Optional<PressureStateMachine.Transition> transition =
                     machine.update(lastScore, nowMs);
+            // Phase 5 behavior table: pure decision, computed and
+            // logged/stored only. It applies nothing itself; the
+            // ActionLadder remains the only applying path, and in
+            // observe-only mode (the default) nothing is dispatched.
+            lastBehavior = BehaviorPolicy.decide(BehaviorPolicy.Inputs
+                    .fromSnapshot(snapshot, machine.state(),
+                            previousTickState, config.observeOnly()));
+            previousTickState = machine.state();
             transition.ifPresent(t -> onTransition(t, snapshot, breakdown));
             maybeSummary(nowMs, snapshot, breakdown);
             return transition;
@@ -172,6 +182,7 @@ public final class ChronicBrain {
         }
         log.info(MODULE, t.from() + " -> " + t.to() + " " + breakdown.describe()
                 + " " + snapshot.describe()
+                + (lastBehavior != null ? " " + lastBehavior.describe() : "")
                 + (config.observeOnly() ? " (observe-only, no actions)" : ""));
 
         if (t.to() == PressureState.EMERGENCY) {
@@ -203,7 +214,8 @@ public final class ChronicBrain {
         }
         lastSummaryMs = nowMs;
         log.info(MODULE, "summary state=" + machine.state() + " "
-                + breakdown.describe() + " " + snapshot.describe());
+                + breakdown.describe() + " " + snapshot.describe()
+                + (lastBehavior != null ? " " + lastBehavior.describe() : ""));
     }
 
     private void failOpen(long nowMs, Throwable cause) {
@@ -212,6 +224,7 @@ public final class ChronicBrain {
             try { ladder.restoreAll(); } catch (Throwable ignored) {}
         }
         try { machine.reset(nowMs); } catch (Throwable ignored) {}
+        previousTickState = PressureState.NORMAL;
         try {
             log.error(MODULE, "internal fault, ChronicBrain disabled for this "
                     + "session (fail-open, game untouched): " + cause);
@@ -227,6 +240,7 @@ public final class ChronicBrain {
             try { ladder.restoreAll(); } catch (Throwable ignored) {}
         }
         try { machine.reset(System.currentTimeMillis()); } catch (Throwable ignored) {}
+        previousTickState = PressureState.NORMAL;
     }
 
     public boolean isRunning() { return running; }
@@ -237,6 +251,7 @@ public final class ChronicBrain {
             try { ladder.restoreAll(); } catch (Throwable ignored) {}
         }
         try { machine.reset(System.currentTimeMillis()); } catch (Throwable ignored) {}
+        previousTickState = PressureState.NORMAL;
         lastSummaryMs = Long.MIN_VALUE;
     }
 
@@ -264,6 +279,15 @@ public final class ChronicBrain {
         return Optional.ofNullable(lastSnapshot);
     }
 
+    /**
+     * Latest Phase 5 behavior-table decision, if a tick has run.
+     * Advisory only: reading it applies nothing, and while
+     * {@code observeOnly} is set no consumer may act on it.
+     */
+    public Optional<BehaviorPolicy.Decision> lastBehavior() {
+        return Optional.ofNullable(lastBehavior);
+    }
+
     /** Recent transitions, oldest first, for the crash dump section. */
     public List<PressureStateMachine.Transition> history() {
         synchronized (history) { return List.copyOf(history); }
@@ -283,6 +307,9 @@ public final class ChronicBrain {
                 .append(" observeOnly=").append(config.observeOnly());
         if (lastSnapshot != null) {
             out.append(' ').append(lastSnapshot.describe());
+        }
+        if (lastBehavior != null) {
+            out.append(' ').append(lastBehavior.describe());
         }
         out.append(" history=[");
         boolean first = true;

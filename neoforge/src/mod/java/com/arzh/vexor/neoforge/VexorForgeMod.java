@@ -29,7 +29,7 @@ import java.nio.file.Files;
 @Mod(value = "vexor", dist = Dist.CLIENT)
 public class VexorForgeMod {
     public VexorForgeMod(IEventBus bus, ModContainer modContainer) {
-        DebugModule.init("26.1");
+        DebugModule.init("26.2");
         migrateConfigs();
         modContainer.registerExtensionPoint(IConfigScreenFactory.class, (minecraft, screen) -> ChronicExtraScreen.create(screen));
         DebugModule.loadModule("ChronicX", () -> { ChronicXInit.init(); ChronicXHost.init(bus); });

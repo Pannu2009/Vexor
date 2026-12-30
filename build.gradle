@@ -2,7 +2,7 @@ plugins {
     id 'java-library'
     id 'net.neoforged.moddev' version '2.0.148'
 }
-version = '26.1'
+version = '26.2'
 group = 'com.arzh.vexor'
 base { archivesName = 'Vexor' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)

@@ -1,7 +1,7 @@
 # Vexor
 
 Vexor is a Minecraft 1.21.1 client optimization mod for NeoForge 21.1.x.
-Version 26.1. File count is kept
+Version 26.2. File count is kept
 organized by module, with per-module licence files under `licenses/`.
 
 ## Build requirements
@@ -41,10 +41,17 @@ cache, thread coordination and mixin-config audits; no Minecraft runtime).
 - `src/test/java/` — regression tests (4 files)
 - `.github/workflows/build.yml` — CI build
 
-Total: 994 files, 888 Java.
+Total: 1007 files, 898 Java.
 
 ChronicX is the terrain renderer in this tree, with vanilla fallback
 per layer. Default mode is `suppress` from ChronicExtra config;
 override with `-Dvexor.chronicx.mode=off|observe|suppress`.
 Standalone Sodium is declared incompatible. See
 `licenses/THIRD-PARTY-NOTICES.md` before redistribution.
+
+## Architecture
+
+See [docs/architecture-3.0.md](docs/architecture-3.0.md) for the
+dependency diagram, the Minecraft → ChronicBrain scheduler lifecycle
+(resource monitoring and decisions), cache flow, the five ChronicX
+stages, and the Chronic module table.
