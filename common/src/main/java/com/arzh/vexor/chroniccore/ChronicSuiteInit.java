@@ -57,7 +57,7 @@ public final class ChronicSuiteInit {
     }
     public static synchronized void init() { init(defaultDiskRoot()); }
     public static synchronized void init(Path diskRoot) {
-        init(diskRoot, BrainConfig.defaults(), 32, true);
+        init(diskRoot, null, 32, true); // null = live-action defaults
     }
     /** Settings-driven init (ChronicExtra Memory section). Null config =
      *  defaults; derived cache clamped 4..256 MiB; disk cache optional.
