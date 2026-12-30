@@ -23,10 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * Audits the 25 hand-maintained mixin configs as data. No Minecraft runtime,
+ * Audits the 24 hand-maintained mixin configs as data. No Minecraft runtime,
  * no classloading of mixin classes (static init / client-class resolution).
- * Logic mirrored in Python against the 26.27 tree before writing this:
- * 421 entries, 0 duplicates, all resolve (incl. $Inner), toml == files.
+ * Logic mirrored in Python against the 26.3 tree:
+ * 321 entries, 0 duplicates, all resolve (incl. $Inner), toml == files.
  */
 @Timeout(60)
 class MixinConfigTest {

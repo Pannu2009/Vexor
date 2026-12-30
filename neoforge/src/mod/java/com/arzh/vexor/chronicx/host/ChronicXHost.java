@@ -53,8 +53,9 @@ public final class ChronicXHost {
     /** Log one summary line per this many ticks while a level is loaded. */
     private static final int LOG_EVERY_TICKS = 200;
 
-    /** Visible-set cap; render distance 32 box is ~100k sections. */
-    private static final int MAX_VISIBLE_SECTIONS = 4096;
+    // No visible-set cap: coverage is measured against the full
+    // frustum+distance-culled set (see VisibleSetFeed). Truncating it
+    // would let suppression engage over unmeshed on-screen sections.
 
     private static HostRuntime runtime;
     private static com.arzh.vexor.chronicx.host.draw.ChronicXDrawBridge bridge;
@@ -62,7 +63,20 @@ public final class ChronicXHost {
     private static ClientLevel probeLevel;
     private static SectionKey lastCameraSection;
     private static int lastRenderDistance = -1;
+    private static int lastLookBucket = Integer.MIN_VALUE;
     private static long tickCount;
+    // Last frame's camera-relative MVP + camera position, captured from
+    // renderSectionLayer, used to frustum-cull the visible feed.
+    private static org.joml.Matrix4f lastMvp;
+    private static double lastMvpCamX, lastMvpCamY, lastMvpCamZ;
+    private static long lastMvpTick = -1_000_000L;
+    // Sections whose vanilla dirty mark was cancelled while suppressing;
+    // re-dirtied on the first non-suppressing frame (vanilla fallback).
+    private static final java.util.Set<SectionKey> skippedVanillaRebuilds =
+            new java.util.LinkedHashSet<>();
+    private static boolean wasSuppressing;
+    private static boolean redirtying;
+    private static long skippedRebuildCount;
 
     private ChronicXHost() {
     }
@@ -74,16 +88,18 @@ public final class ChronicXHost {
         }
         // ChronicX is the terrain renderer. Default suppress
         // (ChronicExtra config), vanilla fallback per layer on any failure.
-        // Override: -Dvexor.chronicx.mode=off|observe|suppress
+        // Safe mode (Compatibility section) forces off + 1 worker without
+        // rewriting stored settings. Precedence: -Dvexor.chronicx.mode
+        // (dev override) > safe mode > stored mode.
         com.arzh.vexor.chronicextra.ChronicExtraOptions extra =
                 com.arzh.vexor.chronicextra.ChronicExtraOptions.get();
-        String modeProp = System.getProperty("vexor.chronicx.mode", extra.chronicx.mode);
+        String modeProp = System.getProperty("vexor.chronicx.mode", extra.effectiveChronicXMode());
         HostMode mode = switch (modeProp.toLowerCase()) {
             case "observe" -> HostMode.OBSERVE;
             case "suppress" -> HostMode.SUPPRESS;
             default -> HostMode.OFF;
         };
-        HostConfig cfg = HostConfig.validated(mode, extra.chronicx.workerThreads, true,
+        HostConfig cfg = HostConfig.validated(mode, extra.effectiveWorkerThreads(), true,
                 extra.chronicx.uploadBudgetMs, 16L*1024*1024,
                 extra.chronicx.snapshotBudgetMs, 1024, 0.98, 3, false);
         runtime = new HostRuntime(cfg);
@@ -110,7 +126,7 @@ public final class ChronicXHost {
 
     /** Block changed in the client level: invalidate affected sections. */
     public static synchronized void invalidateBlock(BlockPos pos) {
-        if (runtime == null || probeLevel == null) {
+        if (runtime == null || probeLevel == null || redirtying) {
             return;
         }
         CameraViewSnapshot camera = cameraSnapshot();
@@ -127,6 +143,7 @@ public final class ChronicXHost {
         for (int sy = probeLevel.getMinSection(); sy < probeLevel.getMaxSection(); sy++) {
             SectionKey key = new SectionKey(chunkX, sy, chunkZ);
             runtime.disposeSection(key);
+            skippedVanillaRebuilds.remove(key);
             if (bridge != null) bridge.removeSection(key);
         }
     }
@@ -141,6 +158,75 @@ public final class ChronicXHost {
         probeLevel = null;
         lastCameraSection = null;
         lastRenderDistance = -1;
+        skippedVanillaRebuilds.clear();
+        wasSuppressing = false;
+        lastMvp = null;
+    }
+
+    // -- vanilla rebuild skipping -------------------------------------------
+
+    /** Capture the frame MVP (renderSectionLayer) for the visible feed. */
+    public static synchronized void captureFrameMatrices(
+            org.joml.Matrix4fc projection, org.joml.Matrix4fc modelView,
+            double camX, double camY, double camZ) {
+        if (runtime == null || runtime.mode() == HostMode.OFF) return;
+        lastMvp = new org.joml.Matrix4f(projection).mul(modelView);
+        lastMvpCamX = camX; lastMvpCamY = camY; lastMvpCamZ = camZ;
+        lastMvpTick = tickCount;
+    }
+
+    private static boolean suppressing() {
+        return bridge != null && bridge.suppressing();
+    }
+
+    /**
+     * True when vanilla may skip rebuilding this section: suppression is
+     * engaged this frame and ChronicX has a READY/EMPTY mesh for it.
+     * Call BEFORE invalidating the section for the same edit, and pair a
+     * true result with {@link #noteSkippedVanillaRebuild}.
+     */
+    public static synchronized boolean shouldSkipVanillaRebuild(int x, int y, int z) {
+        return runtime != null && !redirtying
+                && runtime.shouldSkipVanillaRebuild(new SectionKey(x, y, z), suppressing());
+    }
+
+    /** Remember a cancelled vanilla dirty mark for fallback re-dirty. */
+    public static synchronized void noteSkippedVanillaRebuild(int x, int y, int z) {
+        skippedVanillaRebuilds.add(new SectionKey(x, y, z));
+        skippedRebuildCount++;
+    }
+
+    /** True when the whole vanilla compile pass may be skipped. */
+    public static synchronized boolean shouldSkipVanillaCompileAll() {
+        return runtime != null && runtime.shouldSkipVanillaCompileAll(suppressing());
+    }
+
+    public static synchronized long skippedVanillaRebuildCount() {
+        return skippedRebuildCount;
+    }
+
+    /**
+     * Suppression just ended: every section whose vanilla rebuild was
+     * skipped is stale in vanilla, so re-dirty it now. Runs once per
+     * suppressing -> fallback transition, not per frame.
+     */
+    private static void redirtySkippedLocked() {
+        if (skippedVanillaRebuilds.isEmpty()) return;
+        var sections = new java.util.ArrayList<>(skippedVanillaRebuilds);
+        skippedVanillaRebuilds.clear();
+        redirtying = true;
+        try {
+            var renderer = Minecraft.getInstance().levelRenderer;
+            for (SectionKey key : sections) {
+                renderer.setSectionDirty(key.x(), key.y(), key.z(), false);
+            }
+            LOGGER.info("[ChronicX] fallback: re-dirtied {} vanilla sections "
+                    + "whose rebuild was skipped while suppressing", sections.size());
+        } catch (Throwable t) {
+            LOGGER.warn("[ChronicX] vanilla re-dirty failed: {}", t.toString());
+        } finally {
+            redirtying = false;
+        }
     }
 
     // -- events --------------------------------------------------------------
@@ -179,6 +265,11 @@ public final class ChronicXHost {
     public static synchronized void beginDrawFrame() {
         if (bridge != null && runtime != null) {
             bridge.beginFrame(runtime.coverage(), probeLevel != null);
+            boolean now = suppressing();
+            if (wasSuppressing && !now) {
+                redirtySkippedLocked();
+            }
+            wasSuppressing = now;
         }
     }
 
@@ -194,7 +285,7 @@ public final class ChronicXHost {
     }
 
     public static synchronized void invalidateSection(int x, int y, int z) {
-        if (runtime == null || probeLevel == null) return;
+        if (runtime == null || probeLevel == null || redirtying) return;
         CameraViewSnapshot camera = cameraSnapshot();
         runtime.invalidateSection(new SectionKey(x, y, z),
                 camera.x, camera.y, camera.z, camera.lookX, camera.lookY, camera.lookZ);
@@ -205,6 +296,11 @@ public final class ChronicXHost {
         if (runtime == null) return;
         runtime.reset();
         if (bridge != null) bridge.onLevelUnload();
+        wasSuppressing = false;
+        // allChanged's own dirty marks may have been cancelled by the
+        // rebuild skip while suppression was engaged; re-dirty those
+        // sections now that reset makes the guard pass them through.
+        redirtySkippedLocked();
         lastCameraSection = null;
         lastRenderDistance = -1;
         if (probeLevel != null) probe = new ClientLevelWorldProbe(probeLevel);
@@ -222,6 +318,9 @@ public final class ChronicXHost {
         }
         if (bridge != null) bridge.onLevelUnload();
         com.arzh.vexor.chroniccore.ChronicSuiteInit.onLevelUnload();
+        skippedVanillaRebuilds.clear();
+        wasSuppressing = false;
+        lastMvp = null;
         probe = null;
         probeLevel = null;
         lastCameraSection = null;
@@ -251,21 +350,41 @@ public final class ChronicXHost {
         CameraViewSnapshot camera = cameraSnapshot();
         int renderDistance = minecraft.options.renderDistance().get();
         SectionKey cameraSection = HostSectionKeys.ofPoint(camera.x, camera.y, camera.z);
+        // Frustum culling makes the visible set look-dependent: refresh
+        // on a ~22.5 degree look-bucket change as well as movement.
+        int lookBucket = (int) Math.floor(Math.atan2(camera.lookZ, camera.lookX)
+                / (Math.PI / 8.0)) * 8
+                + (int) Math.floor((camera.lookY + 1.0) * 4.0);
         if (!cameraSection.equals(lastCameraSection)
                 || renderDistance != lastRenderDistance
+                || lookBucket != lastLookBucket
                 || tickCount % 20 == 0) {
             lastCameraSection = cameraSection;
             lastRenderDistance = renderDistance;
+            lastLookBucket = lookBucket;
             var view = new VisibleSetFeed.CameraView(
                     camera.x, camera.y, camera.z,
                     camera.lookX, camera.lookY, camera.lookZ,
                     renderDistance,
-                    Math.max(level.getMinSection(), cameraSection.y() - 8),
-                    Math.min(level.getMaxSection(), cameraSection.y() + 9));
-            var visible = VisibleSetFeed.compute(view, null, MAX_VISIBLE_SECTIONS * 2)
+                    level.getMinSection(),
+                    level.getMaxSection());
+            // Real frustum from the last rendered frame's MVP, when it
+            // is fresh and the camera has not moved far from it. Stale
+            // or absent (first frames): distance-culled box only, which
+            // over-includes and therefore cannot overclaim coverage.
+            com.arzh.vexor.chronicx.visibility.Frustum frustum = null;
+            if (lastMvp != null && tickCount - lastMvpTick <= 40) {
+                double dx = camera.x - lastMvpCamX;
+                double dy = camera.y - lastMvpCamY;
+                double dz = camera.z - lastMvpCamZ;
+                if (dx * dx + dy * dy + dz * dz <= 32.0 * 32.0) {
+                    frustum = VisibleSetFeed.frustumFromCameraRelativeViewProjection(
+                            lastMvp, lastMvpCamX, lastMvpCamY, lastMvpCamZ);
+                }
+            }
+            var visible = VisibleSetFeed.compute(view, frustum, 0)
                     .stream()
                     .filter(k -> level.hasChunk(k.x(), k.z()))
-                    .limit(MAX_VISIBLE_SECTIONS)
                     .toList();
             runtime.setVisibleSections(visible, camera.x, camera.y, camera.z,
                     camera.lookX, camera.lookY, camera.lookZ);
@@ -273,9 +392,10 @@ public final class ChronicXHost {
 
 
         if (++tickCount % LOG_EVERY_TICKS == 0) {
-            LOGGER.info("[ChronicX] {} sprites={} templates={}",
+            LOGGER.info("[ChronicX] {} sprites={} templates={} skippedVanillaRebuilds={}",
                     runtime.summaryLine(),
-                    probe.spriteKeys().size(), probe.cachedTemplates());
+                    probe.spriteKeys().size(), probe.cachedTemplates(),
+                    skippedRebuildCount);
         }
     }
 

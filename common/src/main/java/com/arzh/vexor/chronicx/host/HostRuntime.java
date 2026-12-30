@@ -10,6 +10,7 @@ import com.arzh.vexor.chronicx.host.core.SectionKey;
 import com.arzh.vexor.chronicx.host.core.SectionRegistry;
 import com.arzh.vexor.chronicx.host.core.SectionState;
 import com.arzh.vexor.chronicx.host.core.SuppressionPolicy;
+import com.arzh.vexor.chronicx.host.core.VanillaRebuildGuard;
 import com.arzh.vexor.chronicx.pipeline.MeshOutcome;
 import com.arzh.vexor.chronicx.pipeline.MeshPipeline;
 import com.arzh.vexor.chronicx.pipeline.MissingNeighbourPolicy;
@@ -98,6 +99,8 @@ public final class HostRuntime implements AutoCloseable {
     private boolean smoothLighting = true;
     private SuppressionPolicy.Verdict lastVerdict;
     private boolean closed;
+    private double cachedCoverage = 1.0;
+    private boolean coverageDirty = true;
 
     /** Runtime with its own worker pipeline sized from {@code config}. */
     public HostRuntime(HostConfig config) {
@@ -161,6 +164,7 @@ public final class HostRuntime implements AutoCloseable {
         boolean entered = registry.enter(key);
         if (entered) {
             diagnostics.sectionsEntered++;
+            coverageDirty = true;
         }
         queueIfNeeded(key, camX, camY, camZ, lookX, lookY, lookZ);
         return entered;
@@ -177,9 +181,23 @@ public final class HostRuntime implements AutoCloseable {
         Objects.requireNonNull(sections, "sections");
         visible.clear();
         visible.addAll(sections);
+        // Coverage is measured against this full set, uncapped. Queue
+        // offers per refresh are bounded (the feed is nearest-first, and
+        // the next refresh re-offers whatever is still pending), so a
+        // render-distance-32 visible set cannot turn one refresh into
+        // tens of thousands of queue operations.
+        int offerBudget = Math.max(1024, config.maxQueuedMeshRequests() * 2);
+        int offers = 0;
         for (SectionKey key : visible) {
-            enterSection(key, camX, camY, camZ, lookX, lookY, lookZ);
+            if (registry.enter(key)) {
+                diagnostics.sectionsEntered++;
+            }
+            if (offers < offerBudget
+                    && queueIfNeeded(key, camX, camY, camZ, lookX, lookY, lookZ)) {
+                offers++;
+            }
         }
+        coverageDirty = true;
         return coverage();
     }
 
@@ -187,9 +205,40 @@ public final class HostRuntime implements AutoCloseable {
         return Set.copyOf(visible);
     }
 
-    /** Ready-or-empty fraction of the current visible set, 0..1. */
+    /**
+     * Ready-or-empty fraction of the full current visible set, 0..1.
+     * Cached: recomputed only after a state change, so asking every frame
+     * over a tens-of-thousands visible set is O(1) in the steady state.
+     */
     public double coverage() {
-        return registry.coverage(visible);
+        if (coverageDirty) {
+            cachedCoverage = registry.coverage(visible);
+            coverageDirty = false;
+        }
+        return cachedCoverage;
+    }
+
+    /** State of one section, or null when untracked. */
+    public SectionState sectionState(SectionKey key) {
+        return registry.state(key);
+    }
+
+    /**
+     * True when vanilla may skip rebuilding this section because ChronicX
+     * is suppressing terrain draws and already has a ready/empty mesh for
+     * it. {@code suppressing} must be the draw bridge's live verdict, not
+     * just SUPPRESS mode: skipping while vanilla still draws would leave
+     * stale vanilla geometry on screen.
+     */
+    public boolean shouldSkipVanillaRebuild(SectionKey key, boolean suppressing) {
+        return mode() == HostMode.SUPPRESS
+                && VanillaRebuildGuard.shouldSkip(suppressing, registry.state(key));
+    }
+
+    /** True when the whole vanilla compile pass may be skipped. */
+    public boolean shouldSkipVanillaCompileAll(boolean suppressing) {
+        return mode() == HostMode.SUPPRESS
+                && VanillaRebuildGuard.shouldSkipCompileAll(suppressing, coverage());
     }
 
     /**
@@ -215,6 +264,7 @@ public final class HostRuntime implements AutoCloseable {
             return;
         }
         diagnostics.invalidations++;
+        coverageDirty = true;
         pipeline.invalidate(toCoord(key), generation);
         queueIfNeeded(key, camX, camY, camZ, lookX, lookY, lookZ);
     }
@@ -227,6 +277,7 @@ public final class HostRuntime implements AutoCloseable {
         boolean disposed = registry.dispose(key);
         if (disposed) {
             diagnostics.sectionsDisposed++;
+            coverageDirty = true;
         }
         return disposed;
     }
@@ -236,22 +287,25 @@ public final class HostRuntime implements AutoCloseable {
         diagnostics.sectionsDisposed += registry.disposeAll();
         queue.clear();
         visible.clear();
+        coverageDirty = true;
         policy.reset();
         lastVerdict = null;
     }
 
-    private void queueIfNeeded(SectionKey key,
+    /** Returns true when an offer was attempted (section needs a mesh). */
+    private boolean queueIfNeeded(SectionKey key,
                                double camX, double camY, double camZ,
                                double lookX, double lookY, double lookZ) {
         SectionState state = registry.state(key);
         if (state != SectionState.PENDING && state != SectionState.STALE) {
-            return;
+            return false;
         }
         double priority = MeshRequestQueue.priorityFor(
                 key, camX, camY, camZ, lookX, lookY, lookZ);
         if (queue.offer(key, registry.generation(key), priority)) {
             diagnostics.meshRequestsOffered++;
         }
+        return true;
     }
 
     // -- per-frame work ----------------------------------------------------
@@ -298,6 +352,9 @@ public final class HostRuntime implements AutoCloseable {
     private int[] drainOutcomes(double camX,double camY,double camZ,double lookX,double lookY,double lookZ) {
         long budgetNanos = (long) (config.uploadBudgetMillis() * 1_000_000.0);
         List<MeshOutcome> outcomes = pipeline.drainCompleted(Integer.MAX_VALUE, budgetNanos);
+        if (!outcomes.isEmpty()) {
+            coverageDirty = true;
+        }
         int accepted = 0;
         for (MeshOutcome outcome : outcomes) {
             SectionKey key = toKey(outcome.coord());

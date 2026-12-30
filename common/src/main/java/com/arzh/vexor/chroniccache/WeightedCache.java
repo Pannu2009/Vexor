@@ -31,7 +31,10 @@ public final class WeightedCache<K,V> implements Trimable {
         if(expired(e)){removeEntry(key,e);expirations++;misses++;return null;}
         hits++;return e.value;
     }
-    public synchronized V getOrCompute(K key,Function<K,V> loader){
+    /** Compute outside the cache lock (a slow loader must not stall
+     *  trims/gets, and a loader that touches this cache must not
+     *  deadlock). Two racing misses may both compute; last put wins. */
+    public V getOrCompute(K key,Function<K,V> loader){
         V v=get(key); if(v!=null)return v;
         v=Objects.requireNonNull(loader.apply(key),"loader returned null");
         put(key,v); return v;

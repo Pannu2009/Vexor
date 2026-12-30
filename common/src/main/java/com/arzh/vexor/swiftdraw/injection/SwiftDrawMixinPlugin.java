@@ -1,5 +1,6 @@
 package com.arzh.vexor.swiftdraw.injection;
 
+import com.arzh.vexor.debugmodule.SafeMode;
 import com.arzh.vexor.swiftdraw.SwiftDraw;
 import com.arzh.vexor.swiftdraw.service.PlatformService;
 import org.objectweb.asm.tree.ClassNode;
@@ -53,6 +54,9 @@ public class SwiftDrawMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (SafeMode.isEnabled()) {
+            return false;
+        }
         if (!mixinClassName.startsWith(this.ownedPrefix)) {
             return false;
         }

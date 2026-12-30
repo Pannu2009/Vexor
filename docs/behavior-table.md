@@ -15,10 +15,17 @@ caches regrow, queue order is not queue contents).
 - `BrainConfig.defaults()` is observe-only, and `Inputs.defaults()` /
   `decide(null)` are observe-only with all signals unknown.
 - Every `Decision` echoes `observeOnly`; while it is set, no consumer
-  may act on the decision. `ChronicBrain` currently only computes,
-  stores (`lastBehavior()`), and logs the decision on transitions and
-  in the rate-limited summary. `ActionLadder` remains the only applying
-  path, unchanged.
+  may act on the decision. `ChronicSuiteInit` opts the live brain in
+  (`withObserveOnly(false)`), so in game the decision is applied every
+  tick by `ActionLadder`: RAM cache trim via the `CacheRegistry`,
+  CPU background defer via loader/stream pump budgets, chunk-queue
+  order and extra-render budget via host gates registered through
+  `ChronicSuiteInit.registerMeshingGate/registerDistanceCap`,
+  idle maintenance slices, and stepwise RECOVERY restore (budgets
+  tighten immediately, loosen by at most 25% per dwell interval).
+  Cross-thread lanes are volatile hand-offs applied by the owning
+  thread — no `System.gc`, no chunk unload, no Minecraft state
+  mutation off-thread.
 - Unknown signals (negative / NaN) never trigger a lane on their own.
   The pressure state alone still selects the base row.
 

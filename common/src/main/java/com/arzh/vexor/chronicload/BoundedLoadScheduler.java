@@ -6,6 +6,7 @@ import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Comparator;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 
@@ -52,6 +53,14 @@ public final class BoundedLoadScheduler<K, V> {
     private long submitted, deduplicated, rejected, completed, failed, cancelled, batches;
     private int peakQueued;
 
+    /**
+     * Background budget fraction set by ChronicBrain (CPU defer lane).
+     * Volatile hand-off: the brain's sampler thread writes it, the
+     * owner thread reads it in {@link #pump(int)}. 1 = untouched,
+     * 0 = deferred (queue retained, nothing dropped).
+     */
+    private volatile double pumpBudgetFraction = 1.0;
+
     public BoundedLoadScheduler(int capacity, int batchSize) {
         if (capacity <= 0) throw new IllegalArgumentException("capacity must be > 0");
         if (batchSize <= 0) throw new IllegalArgumentException("batchSize must be > 0");
@@ -62,6 +71,28 @@ public final class BoundedLoadScheduler<K, V> {
     public int capacity() { return capacity; }
     public int batchSize() { return batchSize; }
     public int queued() { return queue.size(); }
+
+    /** ChronicBrain CPU-defer hand-off; safe from any thread. */
+    public void setPumpBudgetFraction(double fraction) {
+        pumpBudgetFraction = Double.isNaN(fraction)
+                ? 1.0 : Math.max(0.0, Math.min(1.0, fraction));
+    }
+
+    public double pumpBudgetFraction() { return pumpBudgetFraction; }
+
+    /**
+     * Reorder queued work (e.g. nearest chunk key first under a
+     * backlog). Owner thread only, like the rest of this class.
+     * Stable: equal keys keep arrival order. Nothing is dropped.
+     */
+    public void prioritizeQueued(Comparator<? super K> order) {
+        Objects.requireNonNull(order, "order");
+        if (queue.size() < 2) return;
+        List<Task<K, V>> sorted = new ArrayList<>(queue);
+        sorted.sort((a, b) -> order.compare(a.handle().key(), b.handle().key()));
+        queue.clear();
+        queue.addAll(sorted);
+    }
 
     /**
      * Queue {@code loader} for {@code key}, or return the existing handle
@@ -141,8 +172,12 @@ public final class BoundedLoadScheduler<K, V> {
      */
     public int pump(int maxTasks) {
         if (maxTasks <= 0) throw new IllegalArgumentException("maxTasks must be > 0");
+        // CPU defer: scale this pump by the brain's budget fraction.
+        // Fraction 0 defers everything; queued work is retained.
+        int allowed = pumpBudgetFraction == 0.0 ? 0
+                : Math.max(1, (int) Math.floor(maxTasks * pumpBudgetFraction));
         int ran = 0;
-        while (ran < maxTasks && !queue.isEmpty()) {
+        while (ran < allowed && !queue.isEmpty()) {
             Task<K, V> task = queue.pollFirst();
             if (task.handle().state() != LoadState.QUEUED) continue; // cancelled
             task.handle().markRunning();
@@ -165,10 +200,18 @@ public final class BoundedLoadScheduler<K, V> {
         return pump(batchSize);
     }
 
-    /** Run batches until the queue drains. Returns total tasks executed. */
+    /**
+     * Run batches until the queue drains or the pump budget defers
+     * the rest. Returns total tasks executed. Never spins on a
+     * zero budget.
+     */
     public int drain() {
         int total = 0;
-        while (!queue.isEmpty()) total += runNextBatch();
+        while (!queue.isEmpty()) {
+            int ran = runNextBatch();
+            if (ran == 0) break;
+            total += ran;
+        }
         return total;
     }
 

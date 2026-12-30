@@ -1,5 +1,6 @@
 package com.arzh.vexor.ticktrim;
 
+import com.arzh.vexor.debugmodule.SafeMode;
 import com.arzh.vexor.ticktrim.config.TickTrimConfig;
 import com.arzh.vexor.ticktrim.mixin.EntityTickListAccess;
 import com.arzh.vexor.ticktrim.mixin.ServerLevelAccess;
@@ -94,8 +95,8 @@ public final class TickGate {
     }
 
     public static final class LevelState {
-        /** Mirrors the dimensions config entry. Kept for parity; nothing
-         *  gates on it (see spec, dead-config note). */
+        /** Mirrors the dimensions config entry; false disables all
+         *  throttling in this dimension (checked in the tick gates). */
         public volatile boolean active;
 
         long tickCount;
@@ -147,7 +148,18 @@ public final class TickGate {
     public void beginLevelTick(ServerLevel level) {
         LevelState state = stateFor(level);
         if (state == null) {
-            return;
+            // First tick for this dimension. State must be created here:
+            // refreshLevel is only reached from below, so returning early
+            // (the old behaviour) left entityLevels/chunkLevels permanently
+            // empty and TickTrim silently did nothing when enabled.
+            TickTrimConfig config = TickTrimConfig.get();
+            if (SafeMode.isEnabled()
+                    || (!config.enableEntities && !config.enableBlockEntities)) {
+                return;
+            }
+            state = levels.computeIfAbsent(
+                    level.dimension().location(), LevelState::new);
+            try { refreshLevel(level); } catch (RuntimeException ignored) {}
         }
         int thresholdMs = TickTrimConfig.get().stressedThreshold;
         boolean stressed = thresholdMs > 0
@@ -188,6 +200,12 @@ public final class TickGate {
         state.forcedChunks = config.optimizeForceLoadedChunks
                 ? LongSets.EMPTY_SET
                 : TickTrim.forcedChunks(level);
+
+        // Chunk levels are pure player-distance, so they go stale as
+        // players move. Recompute from scratch each refresh (every 10
+        // ticks) instead of only on the 207-tick backstop clear; cost is
+        // one player-loop per ticking chunk per refresh.
+        state.chunkLevels.clear();
 
         if (!config.enableEntities) {
             state.entityLevels = Map.of();
@@ -265,7 +283,8 @@ public final class TickGate {
     // ------------------------------------------------------------------
 
     public boolean entityMayTick(Entity entity) {
-        if (!TickTrimConfig.get().enableEntities || entity.noCulling) {
+        if (SafeMode.isEnabled()
+                || !TickTrimConfig.get().enableEntities || entity.noCulling) {
             return true;
         }
         LevelState state = levels.get(entity.level().dimension().location());
@@ -281,7 +300,7 @@ public final class TickGate {
 
     /** @param packedChunkPos chunk position packed with ChunkPos.asLong */
     public boolean blockEntitiesMayTick(Level level, long packedChunkPos) {
-        if (!TickTrimConfig.get().enableBlockEntities) {
+        if (SafeMode.isEnabled() || !TickTrimConfig.get().enableBlockEntities) {
             return true;
         }
         LevelState state = stateFor(level);

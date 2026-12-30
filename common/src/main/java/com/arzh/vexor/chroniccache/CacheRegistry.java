@@ -17,18 +17,36 @@ public final class CacheRegistry {
         Map<String,CacheMetrics> out=new LinkedHashMap<>();
         caches.forEach((n,c)->out.put(n,c.metrics())); return out;
     }
-    /** Trim every cache to the same fraction of its own budget (memory-pressure response). */
-    public synchronized void trimAllToFraction(double fraction){for(Trimable c:caches.values())c.trimToFraction(fraction);}
+    /** Trim every cache to the same fraction of its own budget (memory-pressure response).
+     *  Iterates a snapshot outside the registry lock, and one throwing
+     *  cache never skips the rest: the first failure is rethrown after
+     *  every cache has been trimmed. */
+    public void trimAllToFraction(double fraction){
+        RuntimeException first=null;
+        for(Trimable c:snapshotCaches()){
+            try{c.trimToFraction(fraction);}
+            catch(RuntimeException e){if(first==null)first=e;}
+        }
+        if(first!=null)throw first;
+    }
+    private synchronized List<Trimable> snapshotCaches(){return new ArrayList<>(caches.values());}
     /** Trim proportionally only until total weight fits {@code totalBudget}; largest caches shrink most. */
-    public synchronized void trimToTotalBudget(long totalBudget){
+    public void trimToTotalBudget(long totalBudget){
         long total=totalWeight(); if(total<=totalBudget||total==0)return;
         double keep=(double)totalBudget/total;
-        for(Trimable c:caches.values()){
+        for(Trimable c:snapshotCaches()){
             CacheMetrics m=c.metrics();
             if(m.maxWeight()>0)c.trimToFraction(Math.min(1.0,(m.currentWeight()*keep)/m.maxWeight()));
         }
     }
-    public synchronized void clearSoftCaches(){for(Trimable c:caches.values())c.clearSoftCaches();}
+    public void clearSoftCaches(){
+        RuntimeException first=null;
+        for(Trimable c:snapshotCaches()){
+            try{c.clearSoftCaches();}
+            catch(RuntimeException e){if(first==null)first=e;}
+        }
+        if(first!=null)throw first;
+    }
     /** One-line-per-cache summary for a debug screen. No per-access logging anywhere. */
     public synchronized String summary(){
         StringBuilder sb=new StringBuilder();

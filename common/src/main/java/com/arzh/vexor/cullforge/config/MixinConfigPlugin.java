@@ -1,5 +1,6 @@
 package com.arzh.vexor.cullforge.config;
 
+import com.arzh.vexor.debugmodule.SafeMode;
 import net.neoforged.fml.loading.LoadingModList;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
@@ -22,6 +23,9 @@ public class MixinConfigPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+        if (SafeMode.isEnabled()) {
+            return false;
+        }
         if (!mixinClassName.endsWith(".LevelRenderer_cloudsMixin")) {
             return true;
         }

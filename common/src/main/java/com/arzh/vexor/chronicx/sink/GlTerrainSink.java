@@ -8,6 +8,10 @@ import com.arzh.vexor.chronicx.gl.VertexArray;
 import com.arzh.vexor.chronicx.gpu.BufferArena;
 import com.arzh.vexor.chronicx.host.core.TerrainLayer;
 import com.arzh.vexor.chronicx.shader.VertexFormat;
+import com.arzh.vexor.chronicx.visibility.Aabb;
+import com.arzh.vexor.chronicx.visibility.Frustum;
+import com.arzh.vexor.chronicx.visibility.Plane;
+import com.arzh.vexor.chronicx.visibility.SectionPos;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -47,7 +51,7 @@ import java.util.Set;
  */
 public final class GlTerrainSink implements TerrainSink {
 
-    public record Stats(int drawCalls, long indices, int sections, int stateCalls) {}
+    public record Stats(int drawCalls, long indices, int sections, int stateCalls, int culled) {}
 
     private record Entry(BufferArena.Allocation vertices, BufferArena.Allocation indices,
                          int vertexCount, int indexCount) {}
@@ -66,7 +70,7 @@ public final class GlTerrainSink implements TerrainSink {
     private final Set<String> failedSections = new HashSet<>();
     private boolean initialised;
     private String lastError;
-    private Stats lastStats = new Stats(0, 0, 0, 0);
+    private Stats lastStats = new Stats(0, 0, 0, 0, 0);
 
     public GlTerrainSink(Gl gl, long vertexCapacityBytes, long indexCapacityBytes,
                          String vertexSource, String fragmentSource) {
@@ -197,9 +201,28 @@ public final class GlTerrainSink implements TerrainSink {
     public boolean drawLayer(TerrainLayer layer, FrameParams frame) {
         if (layer == null || frame == null || !ready() || frame.atlasTexture <= 0) return false;
         Map<SectionKey, Entry> map = sections.get(layer);
-        if (map.isEmpty()) { lastStats = new Stats(0, 0, 0, 0); return true; }
+        if (map.isEmpty()) { lastStats = new Stats(0, 0, 0, 0, 0); return true; }
 
-        List<Map.Entry<SectionKey, Entry>> ordered = new ArrayList<>(map.entrySet());
+        // Real draw-set cull: only sections intersecting this frame's
+        // frustum (box grown 2 blocks for model overflow) and within the
+        // distance radius are submitted. Uploaded-but-off-screen sections
+        // cost no draw call and no vertex work.
+        Frustum frustum = worldFrustum(frame);
+        double maxDistSq = frame.maxDrawDistance > 0
+                ? frame.maxDrawDistance * frame.maxDrawDistance : Double.POSITIVE_INFINITY;
+        List<Map.Entry<SectionKey, Entry>> ordered = new ArrayList<>(map.size());
+        int culled = 0;
+        for (Map.Entry<SectionKey, Entry> e : map.entrySet()) {
+            SectionKey k = e.getKey();
+            Aabb box = Aabb.ofSection(new SectionPos(k.x(), k.y(), k.z()), 16.0);
+            if (box.distanceSquaredTo(frame.cameraX, frame.cameraY, frame.cameraZ) > maxDistSq
+                    || (frustum != null && !frustum.isVisible(box.expanded(2.0)))) {
+                culled++;
+                continue;
+            }
+            ordered.add(e);
+        }
+        if (ordered.isEmpty()) { lastStats = new Stats(0, 0, 0, 0, culled); return true; }
         boolean blended = layer.blended();
         ordered.sort((a, b) -> {
             double da = a.getKey().distanceSqToCentre(frame.cameraX, frame.cameraY, frame.cameraZ);
@@ -234,7 +257,7 @@ public final class GlTerrainSink implements TerrainSink {
                         en.indices().offset(), (int) (en.vertices().offset() / VertexFormat.STRIDE_BYTES));
                 draws++; indices += en.indexCount();
             }
-            lastStats = new Stats(draws, indices, ordered.size(), stateCalls);
+            lastStats = new Stats(draws, indices, ordered.size(), stateCalls, culled);
         } catch (RuntimeException e) {
             lastError = e.toString();
             failedSections.add("draw:" + layer); // stop being ready; see class doc
@@ -250,6 +273,31 @@ public final class GlTerrainSink implements TerrainSink {
             }
         }
         return true;
+    }
+
+    /**
+     * World-space frustum from the frame's camera-relative MVP: extract
+     * planes in camera-relative space, then shift each plane constant by
+     * the camera position (a.p + (d - a.cam) >= 0). Null on any degenerate
+     * matrix, in which case only the distance cull applies this frame.
+     */
+    private static Frustum worldFrustum(FrameParams frame) {
+        try {
+            double[] m = new double[16];
+            for (int i = 0; i < 16; i++) m[i] = frame.modelViewProjection[i];
+            Frustum relative = Frustum.fromViewProjection(m);
+            Plane[] planes = new Plane[6];
+            for (int i = 0; i < 6; i++) {
+                Plane pl = relative.plane(i);
+                double d = pl.d() - (pl.a() * frame.cameraX
+                        + pl.b() * frame.cameraY + pl.c() * frame.cameraZ);
+                planes[i] = Plane.of(pl.a(), pl.b(), pl.c(), d);
+            }
+            return Frustum.ofPlanes(planes[0], planes[1], planes[2],
+                    planes[3], planes[4], planes[5]);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     private void restore(Snapshot snap) {

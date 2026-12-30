@@ -1,5 +1,6 @@
 package com.arzh.vexor.memoryfix.mixin.config;
 
+import com.arzh.vexor.debugmodule.SafeMode;
 import com.arzh.vexor.memoryfix.util.Constants;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -53,6 +54,9 @@ public abstract class MemoryFixMixinConfig implements IMixinConfigPlugin {
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
         if (prefix == null || !mixinClassName.startsWith(prefix)) {
             throw new IllegalStateException("Unexpected prefix on " + mixinClassName);
+        }
+        if (SafeMode.isEnabled()) {
+            return false;
         }
         if (!enableOption.isEnabled()) {
             if (!optIn) {

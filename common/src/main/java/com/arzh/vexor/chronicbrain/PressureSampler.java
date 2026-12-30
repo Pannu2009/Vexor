@@ -25,7 +25,7 @@ import java.util.List;
  */
 public final class PressureSampler implements MetricsSource {
 
-    private final HostSignals host;
+    private volatile HostSignals host;
     private final long heapBudgetBytes;
     private final MemoryMXBean memory = ManagementFactory.getMemoryMXBean();
     private final List<GarbageCollectorMXBean> collectors =
@@ -47,6 +47,16 @@ public final class PressureSampler implements MetricsSource {
 
     public PressureSampler(HostSignals host) {
         this(host, 0);
+    }
+
+    /** Attach/replace host signals after construction (host lanes may
+     *  start after the suite). Null restores {@link HostSignals#NONE}. */
+    public void setHostSignals(HostSignals host) {
+        this.host = host == null ? HostSignals.NONE : host;
+    }
+
+    public HostSignals hostSignals() {
+        return host;
     }
 
     @Override

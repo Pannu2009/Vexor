@@ -1,7 +1,7 @@
 # Vexor Architecture 3.0
 
 Vexor is a Minecraft 1.21.1 client optimization mod for NeoForge 21.1.x
-(version 26.1). This document describes how the Chronic suite and the
+(version 26.3). This document describes how the Chronic suite and the
 ChronicX terrain renderer fit together: who depends on whom, how the
 runtime lifecycle flows from Minecraft into the ChronicBrain scheduler,
 how caches move data, and the five stages of a ChronicX frame.
@@ -44,6 +44,7 @@ flowchart TD
     NF --> CORE
     EXTRA --> X
     EXTRA --> BRAIN
+    EXTRA --> CORE
     BRAIN --> CORE
     BRAIN --> CACHE
     X --> CORE
@@ -70,6 +71,12 @@ Rules that keep the graph acyclic in practice:
 - Every other module can run with the brain disabled (fail-open): a
   brain fault disables the brain for the session and the game continues
   untouched.
+- `ChronicExtra` reads suite state for its Diagnostics tab through
+  `ChronicSuiteInit` accessors only (the `EXTRA --> CORE` edge); it never
+  mutates caches, queues or the brain. Settings flow the other way at
+  startup: the NeoForge entrypoint turns the Memory/Compatibility
+  sections into a `BrainConfig`, and the ChronicX host reads the
+  effective renderer mode/workers (see §6).
 
 ## 2. Lifecycle: Minecraft → ChronicBrain scheduler → monitoring → decisions
 
@@ -129,6 +136,20 @@ Safety contract (from `ChronicBrain`):
   line per interval while in `WATCH` or above.
 - `tick(long)` is driven from one low-priority timer thread and is not
   thread-safe by design.
+
+Thread ownership:
+
+| Thread | Owner | Work | Notes |
+|---|---|---|---|
+| Minecraft main/render | Minecraft | Frame, GUI (incl. ChronicExtra screen), GPU upload/draw, vanilla fallback | Diagnostics snapshot is collected here, read-only |
+| `vexor-chronicbrain-sampler` | `ChronicSuiteInit` | `ChronicBrain.tick` every 250 ms (fixed delay) | Daemon, low priority; sole caller of `tick` |
+| ChronicX workers (auto = CPUs−1, cap 4; safe mode = 1) | ChronicX host pipeline | Section snapshot/meshing off the render thread | Count from ChronicExtra Performance, applied at startup |
+| TaskFlow workers + urgent thread | `taskflow` | Chunk/task execution | Own executor; not driven by ChronicBrain |
+| `vexor-chronicbrain-shutdown` | `ChronicSuiteInit` | JVM shutdown hook: cancel sampler, stop brain, close suite | Also called explicitly on client shutdown |
+
+No module creates threads outside its owner row; cache/store/stream
+structures are called from whichever thread owns the work and guard
+their own state (registry/store methods are synchronized).
 
 ## 3. Cache flow
 
@@ -245,7 +266,7 @@ feeds the visible set from the live `ClientLevel` and applies the
 | ChronicDisk | `com.arzh.vexor.chronicdisk` | On-disk cache for derived (recomputable) data only | `ChronicDisk`, `ChronicDiskConfig`, `CacheKey`, `DerivedDataGuard` |
 | ChronicBrain | `com.arzh.vexor.chronicbrain` | Automatic memory-pressure manager: sample → score → state → cheapest-first actions, observe-only by default, fail-open | `ChronicBrain`, `PressureSampler`, `MetricsSource`, `HostSignals`, `ActionLadder`, `BrainConfig` |
 | ChronicX | `com.arzh.vexor.chronicx` + `com.arzh.chronicx` | Terrain renderer: visibility → snapshot → meshing → GPU upload → draw, vanilla fallback per layer; FRAPI + Lane C bridge, config/GUI | `ChronicXInit`, `MeshPipeline`, `SectionMesher`, `BufferArena`, `GlTerrainSink`, `ChronicConfig` |
-| ChronicExtra | `com.arzh.vexor.chronicextra` (+ NeoForge GUI) | Settings GUI/config surface, incl. ChronicX default mode (`suppress`) | `ChronicExtraOptions`, `ChronicExtraScreen` |
+| ChronicExtra | `com.arzh.vexor.chronicextra` (+ NeoForge GUI) | Settings GUI/config surface: Performance/Memory/Compatibility/Diagnostics sections, safe mode, diagnostics snapshot; ChronicX default mode (`suppress`) | `ChronicExtraOptions`, `ChronicExtraScreenModel`, `DiagnosticsSnapshot`, `ChronicExtraScreen` |
 | ChronicTick | `com.arzh.vexor.chronictick` | Tick-path optimization (AI/world/core subpackages) | `ChronicTickInit`, `ChronicTickArea` |
 
 Supporting modules outside the Chronic suite (`cullforge`,
@@ -256,3 +277,108 @@ rules: depend on ChronicCore contracts where they need pressure
 signals, act through their own interfaces, and fail open. See the
 project layout in the [README](../README.md) and per-module licences
 under `licenses/`.
+
+## 6. Settings sections, safe mode, diagnostics
+
+The ChronicExtra screen is four tabs over a pure model
+(`ChronicExtraScreenModel`); the NeoForge screen only renders rows and
+forwards clicks, so section contents and cycling are unit-tested
+without Minecraft. Rows marked `*` in the GUI are read at startup and
+apply after restart; unmarked rows apply immediately. Settings persist
+in `config/vexor-options.json` (atomic tmp-file replace; unknown or
+null sections sanitize to defaults, so old config files keep working).
+
+| Section | Rows | Backing fields |
+|---|---|---|
+| Performance | ChronicX mode, workers, upload/snapshot budgets (`*`), entity distance, spawn chunks, leaves, vignette, weather, toasts, vanilla render distance/particles/clouds | `chronicx`, `performance`, `quality`, `extra` |
+| Memory | Brain on/off, brain actions observe-only/active, aggressiveness, heap budget, derived-cache size, disk cache (`*`) | `memory` → `BrainConfig` + suite init at startup |
+| Compatibility | Safe mode (`*`) + effective-value/fallback/incompatibility info rows | `compatibility` |
+| Diagnostics | FPS overlay + CPU/memory lines, verbose per-cache lines, refresh, live diagnostics text | `overlay`, `diagnostics`, `DiagnosticsSnapshot` |
+
+Memory defaults match the previous hardcoded behaviour exactly (brain
+enabled, observe-only, BALANCED, auto heap, 32 MiB derived cache, disk
+cache on), so upgrading changes nothing until a row is touched.
+
+**Safe mode** is the user panic switch for bad interactions with other
+mods. When on, at startup: ChronicX mode is forced `off` (vanilla
+terrain), meshing workers are forced to 1, and ChronicBrain is forced
+observe-only. Stored per-feature settings are never rewritten, so
+turning safe mode off restores them exactly. Renderer-mode precedence:
+`-Dvexor.chronicx.mode=off|observe|suppress` (dev override) > safe
+mode > stored mode.
+
+**Diagnostics data** (`DiagnosticsSnapshot.collect`, read-only, never
+throws; missing pieces report `?`/`off`):
+
+| Line | Source |
+|---|---|
+| Safe mode, ChronicX configured/effective mode, resolved workers | `ChronicExtraOptions` effective values; worker auto-resolution mirrors `HostConfig.resolvedWorkerThreads` |
+| Brain state, score, observe-only, disabled-after-fault | `ChronicSuiteInit.brain()` |
+| Heap used/max | Brain's last `MetricsSnapshot`, else `Runtime` |
+| Queues: meshing / load (peak) / stream | `MetricsSnapshot.meshingQueueDepth`; `BoundedLoadScheduler.stats()`; `ChronicStream.stats()` |
+| Cache weight/max, store blobs/bytes, stream resident | `CacheRegistry` totals; `ChronicStore.snapshot()` |
+| Disk entries/bytes/max, or off | `ChronicDisk.stats()` (null when disabled/failed) |
+| Per-cache entries/weight/hit%/evictions (verbose only) | `CacheRegistry.snapshot()` |
+
+## 7. Compatibility report
+
+Declared in `neoforge/src/mod/resources/META-INF/neoforge.mods.toml`
+(client side only; the loader enforces these before Vexor code runs, so
+none of them can be toggled in the settings screen):
+
+- **Required:** Minecraft 1.21.1, NeoForge `[21.1.262,)`, and the four
+  nested FFAPI modules (`fabric_api_base`, `fabric_block_view_api_v2`,
+  `fabric_renderer_api_v1`, `fabric_rendering_data_attachment_v1`),
+  shipped via JarJar so the loader negotiates one copy across mods.
+- **Incompatible — renderer conflicts:** `sodium`, `embeddium`, `iris`
+  (no shader support yet), `sodium_extra`, `reeses_sodium_options`,
+  `chloride` (the last three need standalone Sodium).
+- **Incompatible — already included in Vexor:** `immersive_optimization`,
+  `immediatelyfast`, `noisium`, `aiimprovements`, `entityculling`,
+  `badoptimizations`, `saturn`, `ksyxis`.
+- **Incompatible — old versions only (update them):** `iceberg` (<1.3.3),
+  `veil` (<4.5.3), `simplebedrockmodel` (<2.6.4), `fusion` (<1.3.16+a).
+- **In-game fallback:** any ChronicX stage failure falls back to the
+  vanilla renderer per layer; safe mode (§6) disables ChronicX and
+  brain actions entirely without removing the mod. The suite is
+  fail-open: brain/disk/init faults disable that piece for the session
+  and the game continues.
+
+Not declared either way = untested, not guaranteed compatible. Mods
+that hook terrain rendering, chunk meshing or the same tick paths are
+the most likely to interact; safe mode is the first diagnostic step.
+
+## 8. Remaining risks
+
+- **Runtime proof is per-build.** Unit/regression tests cover the pure
+  model, caches, scheduler and mixin-config audits with no Minecraft
+  runtime; each jar still needs a boot + in-world test on the target
+  machine before parity or FPS claims. Settings/diagnostics changes in
+  this lane are compile- and model-tested only until then.
+- **Brain actions are cache trims only today.** `ChronicSuiteInit`
+  registers a `MemoryTrimmer` but no `MeshingGate`/`DistanceCap`, and
+  the default (and safe-mode) posture is observe-only. Turning brain
+  actions "active" in Memory therefore sheds caches under pressure and
+  nothing else yet; meshing/distance actions need host wiring.
+- **Host signals are not fed.** The sampler is built with
+  `HostSignals.NONE`, so frame p95, meshing queue depth and loaded
+  chunks score as unknown (weights renormalise) and the Diagnostics
+  meshing queue shows `?`. Wiring ChronicX/overlay signals into
+  `PressureSampler` is the missing piece.
+- **Restart-required settings.** Renderer mode, workers, budgets, all
+  Memory rows and safe mode apply at startup only; the GUI marks them
+  `*`, but a player who toggles safe mode mid-session still has the
+  old renderer until restart.
+- **Duplicated worker-resolution formula.** Diagnostics mirrors
+  `HostConfig.resolvedWorkerThreads`; if the host formula changes, the
+  Diagnostics line can drift from the real worker count.
+- **Disk cache trust boundary.** ChronicDisk holds derived,
+  recomputable data only (`DerivedDataGuard`); anything that is not
+  derived data must never be routed there, and a corrupt entry is a
+  miss, not a crash — keep both properties when adding producers.
+- **No shader/Iris support** and standalone Sodium-family mods are
+  hard-incompatible (§7); packs built around them cannot add Vexor
+  without removing those mods.
+- **Licence notices** for nested/merged components live under
+  `licenses/` and `THIRD-PARTY-NOTICES.md`; redistribution must keep
+  them complete — behaviour/boot tests do not prove licence clearance.

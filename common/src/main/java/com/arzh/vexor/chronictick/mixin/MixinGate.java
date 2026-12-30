@@ -1,6 +1,7 @@
 package com.arzh.vexor.chronictick.mixin;
 
 import com.arzh.vexor.chronictick.ChronicTickArea;
+import com.arzh.vexor.debugmodule.SafeMode;
 import com.arzh.vexor.chronictick.config.ChronicTickOptions;
 
 /**
@@ -27,6 +28,9 @@ public final class MixinGate {
      * @return {@code true} if the mixin should be applied
      */
     public static boolean shouldApply(ChronicTickOptions options, String mixinClassName) {
+        if (SafeMode.isEnabled()) {
+            return false;
+        }
         if (options == null) {
             return true;
         }

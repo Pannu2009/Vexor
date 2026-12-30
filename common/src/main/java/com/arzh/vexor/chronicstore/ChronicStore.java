@@ -90,6 +90,7 @@ public final class ChronicStore {
     private long dedupHits;
     private long dedupBytesSaved;
     private Thread ownerThread;
+    private volatile boolean drainRequested;
     private boolean closed;
 
     public ChronicStore() {
@@ -238,6 +239,24 @@ public final class ChronicStore {
         ownerThread = Thread.currentThread();
     }
 
+    public synchronized boolean isOwnerThread() {
+        return Thread.currentThread() == ownerThread;
+    }
+
+    /**
+     * Ask the owner thread to drain deletions (ChronicBrain RAM
+     * lane). Safe from any thread; the deleter callbacks themselves
+     * still run only on the owner thread via {@link #drainDeletions}.
+     * Live/named blobs are never dropped by a trim request.
+     */
+    public void requestDeletionDrain() {
+        drainRequested = true;
+    }
+
+    public boolean deletionDrainRequested() {
+        return drainRequested;
+    }
+
     /**
      * Run queued deleter callbacks, at most {@code max} of them. Owner
      * thread only — this is what keeps GPU/resource deletion on the thread
@@ -251,6 +270,7 @@ public final class ChronicStore {
                         "deletions must drain on the owner thread (" + ownerThread.getName()
                                 + "), not " + Thread.currentThread().getName());
             }
+            drainRequested = false;
             while (!deletionQueue.isEmpty() && batch.size() < max) {
                 batch.add(deletionQueue.pollFirst());
             }

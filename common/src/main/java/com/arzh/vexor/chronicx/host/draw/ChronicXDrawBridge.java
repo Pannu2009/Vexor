@@ -134,8 +134,10 @@ public final class ChronicXDrawBridge {
             float[] mvp = new Matrix4f(projection).mul(modelView).get(new float[16]);
             int atlas = Minecraft.getInstance().getTextureManager()
                     .getTexture(TextureAtlas.LOCATION_BLOCKS).getId();
+            int renderDistance = Minecraft.getInstance().options.renderDistance().get();
             DrawFrame frame = new DrawFrame.Builder().mvp(mvp)
-                    .camera(camX, camY, camZ).atlas(atlas, 0).build();
+                    .camera(camX, camY, camZ).atlas(atlas, 0)
+                    .maxDrawDistance((renderDistance + 2.0) * 16.0).build();
             return wiring.drawLayer(layer, frame);
         } catch (Throwable t) { return false; }
     }

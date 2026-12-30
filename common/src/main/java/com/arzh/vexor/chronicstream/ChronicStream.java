@@ -57,7 +57,23 @@ public final class ChronicStream<K, V> {
 
     private long sequenceCounter;
     private long accessCounter;
-    private long residentBytes;
+    private volatile long residentBytes;
+
+    /**
+     * Background budget fraction set by ChronicBrain (CPU defer).
+     * Volatile hand-off read by the owner thread in {@link #pump}.
+     * 0 defers everything except CRITICAL demand, which is visible
+     * work, not background.
+     */
+    private volatile double pumpBudgetFraction = 1.0;
+
+    // RAM trim request hand-off: the brain's sampler thread records
+    // the request, the owner thread applies it in pump/demand.
+    // Evicting directly from the sampler thread would mutate this
+    // not-thread-safe class off its owner thread.
+    private volatile long trimRequestSeq;
+    private volatile double trimRequestFraction = 1.0;
+    private long appliedTrimSeq;
     private long demanded, deduplicated, rejected, displaced, loaded, failed;
     private long cancelled, evicted, bytesReleased;
     private int peakQueued;
@@ -77,6 +93,35 @@ public final class ChronicStream<K, V> {
     public int queued() { return queuedTasks.size(); }
     public long residentBytes() { return residentBytes; }
 
+    /** ChronicBrain CPU-defer hand-off; safe from any thread. */
+    public void setPumpBudgetFraction(double fraction) {
+        pumpBudgetFraction = Double.isNaN(fraction)
+                ? 1.0 : Math.max(0.0, Math.min(1.0, fraction));
+    }
+
+    public double pumpBudgetFraction() { return pumpBudgetFraction; }
+
+    /**
+     * Request a RAM trim to {@code fraction} of currently resident
+     * bytes (0 = clear soft). Safe from any thread; applied by the
+     * owner thread on the next pump/demand, evicting unreferenced
+     * LRU buffers only. In-use data is never freed.
+     */
+    public void requestTrim(double fraction) {
+        trimRequestFraction = Double.isNaN(fraction)
+                ? 1.0 : Math.max(0.0, Math.min(1.0, fraction));
+        trimRequestSeq++;
+    }
+
+    /** Owner-thread: apply a pending trim request, if any. */
+    public boolean applyPendingTrim() {
+        long seq = trimRequestSeq;
+        if (seq == appliedTrimSeq) return false;
+        appliedTrimSeq = seq;
+        evictToBudget((long) (residentBytes * trimRequestFraction));
+        return true;
+    }
+
     public StreamHandle<K, V> demand(K key, DemandPriority priority, Callable<V> loader) {
         return demand(key, priority, 0L, loader);
     }
@@ -91,6 +136,7 @@ public final class ChronicStream<K, V> {
      */
     public StreamHandle<K, V> demand(K key, DemandPriority priority, long generation,
                                      Callable<V> loader) {
+        applyPendingTrim();
         Objects.requireNonNull(key, "key");
         Objects.requireNonNull(priority, "priority");
         Objects.requireNonNull(loader, "loader");
@@ -176,15 +222,25 @@ public final class ChronicStream<K, V> {
      */
     public int pump(int maxTasks) {
         if (maxTasks <= 0) throw new IllegalArgumentException("maxTasks must be > 0");
+        applyPendingTrim();
+        int allowed = pumpBudgetFraction == 0.0 ? 0
+                : Math.max(1, (int) Math.floor(maxTasks * pumpBudgetFraction));
+        boolean criticalOnly = allowed == 0 && pumpBudgetFraction == 0.0;
+        if (criticalOnly) {
+            allowed = maxTasks; // CRITICAL demand still served below
+        }
         PriorityQueue<Task<K, V>> ordered = new PriorityQueue<>(
                 Comparator.<Task<K, V>>comparingInt(t -> -t.handle().priority().rank())
                         .thenComparingLong(t -> t.handle().sequence()));
         ordered.addAll(queuedTasks.values());
         int ran = 0;
-        while (ran < maxTasks && !ordered.isEmpty()) {
+        while (ran < allowed && !ordered.isEmpty()) {
             Task<K, V> task = ordered.poll();
             StreamHandle<K, V> h = task.handle();
             if (h.state() != StreamState.QUEUED) continue;
+            if (criticalOnly && h.priority() != DemandPriority.CRITICAL) {
+                break; // queue is priority-ordered; rest is background
+            }
             queuedTasks.remove(h.key());
             h.markLoading();
             try {

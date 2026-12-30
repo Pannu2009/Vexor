@@ -22,7 +22,7 @@ public final class SegmentedCache<K,V> implements Trimable {
         if(v!=null){probation.remove(key);protectedSeg.put(key,v);} // promote on second touch
         return v;
     }
-    public synchronized V getOrCompute(K key,Function<K,V> loader){
+    public V getOrCompute(K key,Function<K,V> loader){ // compute outside lock, see WeightedCache
         V v=get(key); if(v!=null)return v;
         v=Objects.requireNonNull(loader.apply(key),"loader returned null"); put(key,v); return v;
     }

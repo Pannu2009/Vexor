@@ -24,4 +24,14 @@ public interface DistanceCap {
 
     /** Lift every cap back to the user's own settings. */
     void clearCaps();
+
+    /**
+     * Fraction of the optional/extra rendering budget allowed
+     * (0..1, 1 = untouched) under GPU/frame pressure. Optional
+     * rendering only: the player's own graphics settings are never
+     * rewritten. Default no-op; sampler-thread call, so hand off
+     * through a volatile the render thread reads.
+     */
+    default void setExtraRenderBudgetFraction(double fraction) {
+    }
 }

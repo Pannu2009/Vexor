@@ -14,6 +14,7 @@ import com.arzh.vexor.cullforge.CullForgeInit;
 import com.arzh.vexor.overlay.OverlayInit;
 import com.arzh.vexor.mindtrim.MindTrimInit;
 import com.arzh.vexor.leakseal.LeakSealInit;
+import com.arzh.vexor.runtime.VexorRuntime;
 import com.arzh.vexor.quickcraft.QuickCraft;
 import com.arzh.vexor.swiftdraw.SwiftDrawInit;
 import com.arzh.vexor.terrainforge.TerrainForgeInit;
@@ -29,23 +30,54 @@ import java.nio.file.Files;
 @Mod(value = "vexor", dist = Dist.CLIENT)
 public class VexorForgeMod {
     public VexorForgeMod(IEventBus bus, ModContainer modContainer) {
-        DebugModule.init("26.2");
+        DebugModule.init("26.3");
         migrateConfigs();
         modContainer.registerExtensionPoint(IConfigScreenFactory.class, (minecraft, screen) -> ChronicExtraScreen.create(screen));
-        DebugModule.loadModule("ChronicX", () -> { ChronicXInit.init(); ChronicXHost.init(bus); });
-        DebugModule.loadModule("ChronicBrain", () -> ChronicSuiteInit.init());
-        DebugModule.loadModule("ChronicTick", () -> new ChronicTickInit(bus, modContainer));
-        DebugModule.loadModule("MemoryFix", () -> MemoryFixInit.init(bus, modContainer));
-        DebugModule.loadModule("OrbMerge", () -> OrbMergeInit.init(bus, modContainer));
-        DebugModule.loadModule("TickTrim", () -> TickTrimInit.init());
-        DebugModule.loadModule("CullForge", () -> CullForgeInit.init());
-        DebugModule.loadModule("DynamicFix", () -> DynamicFixForge.init(modContainer, bus));
-        DebugModule.loadModule("Overlay", () -> OverlayInit.init(bus));
-        DebugModule.loadModule("SwiftDraw", () -> SwiftDrawInit.init(bus, modContainer));
-        DebugModule.loadModule("TerrainForge", () -> TerrainForgeInit.init(bus, modContainer));
-        DebugModule.loadModule("QuickCraft", () -> QuickCraft.init(bus, modContainer));
-        DebugModule.loadModule("MindTrim", () -> MindTrimInit.init(bus, modContainer));
-        DebugModule.loadModule("LeakSeal", () -> LeakSealInit.init());
+        // Same modules, same order, same DebugModule load records as before;
+        // VexorRuntime adds the duplicate-init guard and partial-failure
+        // isolation (one module failing no longer aborts the rest).
+        VexorRuntime runtime = VexorRuntime.shared(DebugModule::log);
+        if (runtime.state() == VexorRuntime.RuntimeState.NEW) {
+            runtime.register("ChronicX", () -> DebugModule.loadModule("ChronicX", () -> { ChronicXInit.init(); ChronicXHost.init(bus); }));
+            runtime.register("ChronicBrain", () -> DebugModule.loadModule("ChronicBrain", () -> {
+            // ChronicExtra Memory/Compatibility sections drive the brain;
+            // any config fault falls back to observe-only defaults.
+            try {
+                com.arzh.vexor.chronicextra.ChronicExtraOptions opt =
+                        com.arzh.vexor.chronicextra.ChronicExtraOptions.get();
+                com.arzh.vexor.chronicbrain.BrainConfig cfg =
+                        new com.arzh.vexor.chronicbrain.BrainConfig(
+                                opt.memory.brainEnabled,
+                                com.arzh.vexor.chroniccore.Aggressiveness.parse(
+                                        opt.memory.brainAggressiveness),
+                                opt.memory.heapBudgetMb,
+                                opt.effectiveBrainObserveOnly(),
+                                250L, 5_000L, 60_000L);
+                ChronicSuiteInit.init(ChronicSuiteInit.defaultDiskRoot(), cfg,
+                        opt.memory.derivedCacheMb, opt.memory.diskCacheEnabled);
+            } catch (Throwable t) {
+                ChronicSuiteInit.init();
+            }
+        }));
+            runtime.register("ChronicTick", () -> DebugModule.loadModule("ChronicTick", () -> new ChronicTickInit(bus, modContainer)));
+            runtime.register("MemoryFix", () -> DebugModule.loadModule("MemoryFix", () -> MemoryFixInit.init(bus, modContainer)));
+            runtime.register("OrbMerge", () -> DebugModule.loadModule("OrbMerge", () -> OrbMergeInit.init(bus, modContainer)));
+            runtime.register("TickTrim", () -> DebugModule.loadModule("TickTrim", () -> TickTrimInit.init()));
+            runtime.register("CullForge", () -> DebugModule.loadModule("CullForge", () -> CullForgeInit.init()));
+            runtime.register("DynamicFix", () -> DebugModule.loadModule("DynamicFix", () -> DynamicFixForge.init(modContainer, bus)));
+            runtime.register("Overlay", () -> DebugModule.loadModule("Overlay", () -> OverlayInit.init(bus)));
+            runtime.register("SwiftDraw", () -> DebugModule.loadModule("SwiftDraw", () -> SwiftDrawInit.init(bus, modContainer)));
+            runtime.register("TerrainForge", () -> DebugModule.loadModule("TerrainForge", () -> TerrainForgeInit.init(bus, modContainer)));
+            runtime.register("QuickCraft", () -> DebugModule.loadModule("QuickCraft", () -> QuickCraft.init(bus, modContainer)));
+            runtime.register("MindTrim", () -> DebugModule.loadModule("MindTrim", () -> MindTrimInit.init(bus, modContainer)));
+            runtime.register("LeakSeal", () -> DebugModule.loadModule("LeakSeal", () -> LeakSealInit.init()));
+            runtime.start();
+            Runtime.getRuntime().addShutdownHook(
+                    new Thread(runtime::shutdown, "vexor-runtime-shutdown"));
+        } else {
+            DebugModule.warn("VexorRuntime",
+                    "Duplicate mod construction ignored; runtime already " + runtime.state());
+        }
 
         DebugModule.logModuleSummary();
     }

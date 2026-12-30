@@ -5,7 +5,7 @@ license = "Mixed; see licenses/THIRD-PARTY-NOTICES.md."
 [[mods]]
 modId = "vexor"
 
-version = "26.2"
+version = "26.3"
 displayName = "Vexor"
 
 logoFile = "vexor-icon.png" #optional
@@ -280,5 +280,21 @@ modId = "fusion"
 type = "incompatible"
 reason = "This version of Fusion is incompatible with Vexor. Please update Fusion."
 versionRange = "(,1.3.16+a)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "ferritecore"
+type = "incompatible"
+reason = "Vexor already includes this (MemoryFix). Please remove the standalone mod."
+versionRange = "[0.0.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.vexor]]
+modId = "moreculling"
+type = "incompatible"
+reason = "Vexor already includes this (CullForge). Please remove the standalone mod."
+versionRange = "[0.0.1,)"
 ordering = "NONE"
 side = "CLIENT"

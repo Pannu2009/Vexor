@@ -30,6 +30,12 @@ public final class MeshRequestQueue {
     private final Map<SectionKey, Request> byKey = new HashMap<>();
     private final PriorityQueue<Request> heap =
             new PriorityQueue<>(Comparator.comparingDouble(Request::priority));
+    // Cached worst (largest) priority so rejecting an offer into a full
+    // queue is O(1); the feed offers nearest-first, so once full almost
+    // every later offer is worse than the worst queued one. Invalidated
+    // whenever the worst entry may have left by another path.
+    private double worstPriority = Double.NEGATIVE_INFINITY;
+    private boolean worstKnown;
 
     public MeshRequestQueue(int capacity) {
         if (capacity < 1) {
@@ -73,10 +79,23 @@ public final class MeshRequestQueue {
         }
         if (existing != null) {
             heap.remove(existing);
+            worstKnown = false;
+        }
+        if (existing == null && byKey.size() >= capacity) {
+            if (!worstKnown) {
+                recomputeWorst();
+            }
+            if (priority >= worstPriority) {
+                return false; // this request itself would be evicted
+            }
         }
         Request req = new Request(key, generation, priority);
         byKey.put(key, req);
         heap.add(req);
+        if (priority > worstPriority) {
+            worstPriority = priority;
+            worstKnown = true;
+        }
         if (byKey.size() > capacity) {
             Request worst = null;
             for (Request r : byKey.values()) {
@@ -86,6 +105,7 @@ public final class MeshRequestQueue {
             }
             byKey.remove(worst.key());
             heap.remove(worst);
+            worstKnown = false;
             return worst != req;
         }
         return true;
@@ -96,6 +116,10 @@ public final class MeshRequestQueue {
         Request req = heap.poll();
         if (req != null) {
             byKey.remove(req.key(), req);
+            if (byKey.isEmpty()) {
+                worstPriority = Double.NEGATIVE_INFINITY;
+                worstKnown = true;
+            }
         }
         return req;
     }
@@ -106,12 +130,24 @@ public final class MeshRequestQueue {
             return false;
         }
         heap.remove(req);
+        worstKnown = false;
         return true;
     }
 
     public void clear() {
         byKey.clear();
         heap.clear();
+        worstPriority = Double.NEGATIVE_INFINITY;
+        worstKnown = true;
+    }
+
+    private void recomputeWorst() {
+        double worst = Double.NEGATIVE_INFINITY;
+        for (Request r : byKey.values()) {
+            worst = Math.max(worst, r.priority());
+        }
+        worstPriority = worst;
+        worstKnown = true;
     }
 
     public int size() {

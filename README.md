@@ -1,7 +1,7 @@
 # Vexor
 
 Vexor is a Minecraft 1.21.1 client optimization mod for NeoForge 21.1.x.
-Version 26.2. File count is kept
+Version 26.3. File count is kept
 organized by module, with per-module licence files under `licenses/`.
 
 ## Build requirements
@@ -17,13 +17,14 @@ cache, thread coordination and mixin-config audits; no Minecraft runtime).
 
 ## Project layout
 
-- `common/` — shared implementation and resources (585 files)
+- `common/` — shared implementation and resources (612 files)
   - `common/src/main/java/com/arzh/vexor/` — modules: `chronicextra`
     (settings GUI/config), `chronictick`, `chronicx`, the Chronic
     suite (`chroniccore`, `chronicbrain`, `chroniccompact`, `chroniccache`,
     `chronicstore`, `chronicdisk`, `chronicload`, `chronicstream`),
     `cullforge`, `debugmodule`, `leakseal`, `lightforge`, `memoryfix`,
-    `mindtrim`, `orbmerge`, `quickcraft`, `swiftdraw`, `taskflow`,
+    `mindtrim`, `orbmerge`, `quickcraft`, `runtime`, `swiftdraw`,
+    `taskflow`, `workload`,
     `terrainforge`, `ticktrim`, `trimkit`
   - `common/src/main/java/com/arzh/chronicx/` — ChronicX config, FRAPI,
     GUI and Lane C packages
@@ -38,10 +39,10 @@ cache, thread coordination and mixin-config audits; no Minecraft runtime).
   (25 files)
 - `licenses/` — per-module licence files, other-component licences, plus
   `THIRD-PARTY-NOTICES.md` and `PROJECT-LICENSE.md` (32 files)
-- `src/test/java/` — regression tests (4 files)
+- `src/test/java/` — regression tests (12 files)
 - `.github/workflows/build.yml` — CI build
 
-Total: 1007 files, 898 Java.
+Total: 1032 files, 923 Java.
 
 ChronicX is the terrain renderer in this tree, with vanilla fallback
 per layer. Default mode is `suppress` from ChronicExtra config;

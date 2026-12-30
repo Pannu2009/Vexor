@@ -31,6 +31,7 @@ public final class DrawFrame {
     private final int atlasTextureUnit;
     private final float alphaCutoff, ambient, skyBrightness;
     private final float fogR, fogG, fogB, fogStart, fogEnd;
+    private final double maxDrawDistance;
 
     private DrawFrame(Builder b) {
         this.modelViewProjection = b.mvp.clone();
@@ -47,6 +48,7 @@ public final class DrawFrame {
         this.fogB = b.fb;
         this.fogStart = b.fs;
         this.fogEnd = b.fe;
+        this.maxDrawDistance = b.maxDist;
     }
 
     public float[] modelViewProjection() { return modelViewProjection.clone(); }
@@ -55,6 +57,8 @@ public final class DrawFrame {
     public double cameraZ() { return cameraZ; }
     public int atlasTexture() { return atlasTexture; }
     public int atlasTextureUnit() { return atlasTextureUnit; }
+    /** Max camera-to-section distance in blocks; <=0 = no distance cull. */
+    public double maxDrawDistance() { return maxDrawDistance; }
 
     /** True when this frame carries everything a draw needs. */
     public boolean drawable() {
@@ -71,6 +75,7 @@ public final class DrawFrame {
                 .ambient(ambient)
                 .skyBrightness(skyBrightness)
                 .fog(fogR, fogG, fogB, fogStart, fogEnd)
+                .maxDrawDistance(maxDrawDistance)
                 .build();
     }
 
@@ -80,6 +85,7 @@ public final class DrawFrame {
         private int atlas, unit;
         private float cutoff = 0.5f, ambient = 0.08f, sky = 1f;
         private float fr = 0.7f, fg = 0.8f, fb = 0.9f, fs = 96f, fe = 160f;
+        private double maxDist = 0;
 
         /** Column-major, camera-relative, exactly 16 floats. */
         public Builder mvp(float[] v) { mvp = v; return this; }
@@ -98,6 +104,9 @@ public final class DrawFrame {
             fr = r; fg = g; fb = b; fs = start; fe = end;
             return this;
         }
+
+        /** Distance cull radius in blocks; <=0 disables it. */
+        public Builder maxDrawDistance(double v) { maxDist = v; return this; }
 
         public DrawFrame build() {
             if (mvp == null || mvp.length != 16) {

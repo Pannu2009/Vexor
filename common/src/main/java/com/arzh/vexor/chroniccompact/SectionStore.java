@@ -25,6 +25,16 @@ public final class SectionStore {
     public void swapRemove(int row){check(row);int last=--size;
         stateIds[row]=stateIds[last];biomeIds[row]=biomeIds[last];light[row]=light[last];flags[row]=flags[last];}
     public void clear(){size=0;}
+    /** Shrink column capacity to the live row count (idle maintenance).
+     *  Rows are live data and are never dropped by trimming; only the
+     *  spare capacity goes. Owner thread only, like the whole class. */
+    public void trimCapacity(){
+        if(stateIds.length<=size)return;
+        int cap=Math.max(16,size);
+        stateIds=Arrays.copyOf(stateIds,cap);biomeIds=Arrays.copyOf(biomeIds,cap);
+        flags=Arrays.copyOf(flags,cap);light=Arrays.copyOf(light,cap);
+    }
+    public int capacity(){return stateIds.length;}
     /** Rough retained bytes of the columns at current capacity (excludes object headers). */
     public long retainedBytes(){return 4L*(stateIds.length+biomeIds.length+flags.length)+light.length;}
     private void ensure(int need){if(need<=stateIds.length)return;int cap=Math.max(need,stateIds.length*2);

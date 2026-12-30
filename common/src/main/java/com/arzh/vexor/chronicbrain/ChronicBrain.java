@@ -1,7 +1,9 @@
 package com.arzh.vexor.chronicbrain;
 
+import com.arzh.vexor.chroniccore.BackgroundGate;
 import com.arzh.vexor.chroniccore.ChronicLog;
 import com.arzh.vexor.chroniccore.DistanceCap;
+import com.arzh.vexor.chroniccore.MaintenanceTask;
 import com.arzh.vexor.chroniccore.MemoryTrimmer;
 import com.arzh.vexor.chroniccore.MeshingGate;
 import com.arzh.vexor.chroniccore.MetricsSnapshot;
@@ -18,9 +20,15 @@ import java.util.Optional;
 
 /**
  * Automatic memory-pressure manager: sample every 250 ms, score
- * 0-100, drive the five-state hysteresis machine, and (once wired
- * past observe mode) shed load through the owning modules'
- * interfaces, cheapest first, then restore gradually.
+ * 0-100, drive the hysteresis machine
+ * (NORMAL/WATCH/PRESSURE/CRITICAL/EMERGENCY, entered at score
+ * thresholds and left only below threshold-minus-hysteresis after a
+ * dwell), shed load through the owning modules' interfaces cheapest
+ * first, then restore gradually through the RECOVERY phase (see
+ * {@link #phase()}). {@link BehaviorPolicy} decides each tick;
+ * {@link ActionLadder} applies the decision to real lanes: RAM cache
+ * trim, CPU background defer, chunk-queue prioritisation,
+ * extra-render budget, idle maintenance, stepwise recovery restore.
  *
  * <p>Safety contract:
  * <ul>
@@ -44,6 +52,18 @@ public final class ChronicBrain {
     public static final String MODULE = "ChronicBrain";
     private static final int HISTORY_LIMIT = 64;
 
+    /**
+     * Operator-facing phase: the pressure state, except RECOVERY
+     * while the state has stepped down from PRESSURE or above and
+     * cut budgets are still being restored step by step. RECOVERY
+     * ends when the state reaches NORMAL and every budget is back
+     * at full. EMERGENCY remains the last-resort state above
+     * CRITICAL (clear soft caches, pause meshing).
+     */
+    public enum BrainPhase {
+        NORMAL, WATCH, PRESSURE, CRITICAL, EMERGENCY, RECOVERY
+    }
+
     private final BrainConfig config;
     private final MetricsSource source;
     private final ChronicLog log;
@@ -60,6 +80,9 @@ public final class ChronicBrain {
     private volatile BehaviorPolicy.Decision lastBehavior;
     private PressureState previousTickState = PressureState.NORMAL;
     private long lastSummaryMs = Long.MIN_VALUE;
+    private volatile HostSignals hostSignals;
+    private volatile boolean recovering;
+    private volatile boolean restoring;
 
     private ChronicBrain(Builder builder) {
         this.config = builder.config;
@@ -67,8 +90,10 @@ public final class ChronicBrain {
         this.log = builder.log;
         this.machine = new PressureStateMachine(
                 config.aggressiveness(), config.dwellMs());
+        this.hostSignals = builder.hostSignals;
         this.ladder = new ActionLadder(builder.trimmers, builder.meshingGates,
-                builder.distanceCaps, log);
+                builder.distanceCaps, builder.backgroundGates,
+                builder.maintenanceTasks, config.dwellMs(), log);
         this.listeners.addAll(builder.listeners);
     }
 
@@ -83,7 +108,10 @@ public final class ChronicBrain {
         private final List<MemoryTrimmer> trimmers = new ArrayList<>();
         private final List<MeshingGate> meshingGates = new ArrayList<>();
         private final List<DistanceCap> distanceCaps = new ArrayList<>();
+        private final List<BackgroundGate> backgroundGates = new ArrayList<>();
+        private final List<MaintenanceTask> maintenanceTasks = new ArrayList<>();
         private final List<PressureListener> listeners = new ArrayList<>();
+        private HostSignals hostSignals = HostSignals.NONE;
 
         private Builder(BrainConfig config, MetricsSource source) {
             this.config = config == null ? BrainConfig.defaults() : config;
@@ -113,6 +141,26 @@ public final class ChronicBrain {
             if (cap != null) {
                 distanceCaps.add(cap);
             }
+            return this;
+        }
+
+        public Builder backgroundGate(BackgroundGate gate) {
+            if (gate != null) {
+                backgroundGates.add(gate);
+            }
+            return this;
+        }
+
+        public Builder maintenanceTask(MaintenanceTask task) {
+            if (task != null) {
+                maintenanceTasks.add(task);
+            }
+            return this;
+        }
+
+        /** CPU/GPU/idle signals for the behavior table. */
+        public Builder hostSignals(HostSignals signals) {
+            this.hostSignals = signals == null ? HostSignals.NONE : signals;
             return this;
         }
 
@@ -156,15 +204,21 @@ public final class ChronicBrain {
 
             Optional<PressureStateMachine.Transition> transition =
                     machine.update(lastScore, nowMs);
-            // Phase 5 behavior table: pure decision, computed and
-            // logged/stored only. It applies nothing itself; the
-            // ActionLadder remains the only applying path, and in
-            // observe-only mode (the default) nothing is dispatched.
-            lastBehavior = BehaviorPolicy.decide(BehaviorPolicy.Inputs
+            // Behavior table: pure decision, then ActionLadder
+            // applies it to the real lanes (unless observe-only).
+            BehaviorPolicy.Inputs inputs = BehaviorPolicy.Inputs
                     .fromSnapshot(snapshot, machine.state(),
-                            previousTickState, config.observeOnly()));
+                            previousTickState, config.observeOnly())
+                    .withCpuRatio(safeCpuRatio())
+                    .withGpuRatio(safeGpuRatio())
+                    .withIdleMs(safeIdleMs());
+            lastBehavior = BehaviorPolicy.decide(inputs);
             previousTickState = machine.state();
             transition.ifPresent(t -> onTransition(t, snapshot, breakdown));
+            if (!config.observeOnly()) {
+                restoring = ladder.applyDecision(lastBehavior, nowMs);
+            }
+            updateRecovery();
             maybeSummary(nowMs, snapshot, breakdown);
             return transition;
         } catch (Throwable e) {
@@ -191,9 +245,20 @@ public final class ChronicBrain {
             log.warn(MODULE, "EMERGENCY snapshot " + snapshotText());
         }
         if (!config.observeOnly()) {
-            ladder.apply(t.to());
+            ladder.applyState(t.to());
         }
-        for (PressureListener listener : listeners) {
+        if (!t.escalating()
+                && t.from().ordinal() >= PressureState.PRESSURE.ordinal()) {
+            recovering = true;
+        }
+        if (t.escalating()) {
+            recovering = false;
+        }
+        List<PressureListener> current;
+        synchronized (listeners) {
+            current = List.copyOf(listeners);
+        }
+        for (PressureListener listener : current) {
             try {
                 listener.onPressureChange(t.from(), t.to(), snapshot, t.score());
             } catch (RuntimeException e) {
@@ -225,6 +290,8 @@ public final class ChronicBrain {
         }
         try { machine.reset(nowMs); } catch (Throwable ignored) {}
         previousTickState = PressureState.NORMAL;
+        recovering = false;
+        restoring = false;
         try {
             log.error(MODULE, "internal fault, ChronicBrain disabled for this "
                     + "session (fail-open, game untouched): " + cause);
@@ -241,6 +308,8 @@ public final class ChronicBrain {
         }
         try { machine.reset(System.currentTimeMillis()); } catch (Throwable ignored) {}
         previousTickState = PressureState.NORMAL;
+        recovering = false;
+        restoring = false;
     }
 
     public boolean isRunning() { return running; }
@@ -252,7 +321,96 @@ public final class ChronicBrain {
         }
         try { machine.reset(System.currentTimeMillis()); } catch (Throwable ignored) {}
         previousTickState = PressureState.NORMAL;
+        recovering = false;
+        restoring = false;
         lastSummaryMs = Long.MIN_VALUE;
+    }
+
+    // ---- live lane registration (host lanes may start later) ----
+
+    public void registerTrimmer(MemoryTrimmer trimmer) {
+        ladder.addTrimmer(trimmer);
+    }
+
+    public void registerMeshingGate(MeshingGate gate) {
+        ladder.addMeshingGate(gate);
+    }
+
+    public void registerDistanceCap(DistanceCap cap) {
+        ladder.addDistanceCap(cap);
+    }
+
+    public void registerBackgroundGate(BackgroundGate gate) {
+        ladder.addBackgroundGate(gate);
+    }
+
+    public void registerMaintenanceTask(MaintenanceTask task) {
+        ladder.addMaintenanceTask(task);
+    }
+
+    public void registerListener(PressureListener listener) {
+        if (listener != null) {
+            synchronized (listeners) {
+                listeners.add(listener);
+            }
+        }
+    }
+
+    /** Attach/replace CPU/GPU/idle host signals. Null = none. */
+    public void setHostSignals(HostSignals signals) {
+        hostSignals = signals == null ? HostSignals.NONE : signals;
+    }
+
+    private void updateRecovery() {
+        if (machine.state() == PressureState.NORMAL
+                && !restoring && !ladder.budgetsCut()) {
+            recovering = false;
+        }
+    }
+
+    /** Current phase, RECOVERY while budgets restore after a step-down. */
+    public BrainPhase phase() {
+        if (recovering && (machine.state() != PressureState.NORMAL
+                || restoring || ladder.budgetsCut())) {
+            return BrainPhase.RECOVERY;
+        }
+        return switch (machine.state()) {
+            case NORMAL -> BrainPhase.NORMAL;
+            case WATCH -> BrainPhase.WATCH;
+            case PRESSURE -> BrainPhase.PRESSURE;
+            case CRITICAL -> BrainPhase.CRITICAL;
+            case EMERGENCY -> BrainPhase.EMERGENCY;
+        };
+    }
+
+    public boolean isRecovering() {
+        return phase() == BrainPhase.RECOVERY;
+    }
+
+    // Host signal reads are isolated like the sampler's: a broken
+    // host reads as UNKNOWN and never takes the brain down.
+    private double safeCpuRatio() {
+        try {
+            return hostSignals.cpuRatio();
+        } catch (RuntimeException e) {
+            return -1.0;
+        }
+    }
+
+    private double safeGpuRatio() {
+        try {
+            return hostSignals.gpuRatio();
+        } catch (RuntimeException e) {
+            return -1.0;
+        }
+    }
+
+    private long safeIdleMs() {
+        try {
+            return Math.max(0L, hostSignals.idleMs());
+        } catch (RuntimeException e) {
+            return 0L;
+        }
     }
 
     public PressureState state() {
@@ -280,9 +438,10 @@ public final class ChronicBrain {
     }
 
     /**
-     * Latest Phase 5 behavior-table decision, if a tick has run.
-     * Advisory only: reading it applies nothing, and while
-     * {@code observeOnly} is set no consumer may act on it.
+     * Latest behavior-table decision, if a tick has run. The brain
+     * itself applies it through ActionLadder unless observe-only;
+     * host lanes that poll (chunk order, extra render) read it on
+     * their own thread and apply it there.
      */
     public Optional<BehaviorPolicy.Decision> lastBehavior() {
         return Optional.ofNullable(lastBehavior);
@@ -300,7 +459,8 @@ public final class ChronicBrain {
      */
     public String snapshotText() {
         StringBuilder out = new StringBuilder();
-        out.append("state=").append(machine.state())
+        out.append("phase=").append(phase())
+                .append(" state=").append(machine.state())
                 .append(" score=").append(lastScore)
                 .append(" peakScore=").append(peakScore)
                 .append(" disabled=").append(disabled)

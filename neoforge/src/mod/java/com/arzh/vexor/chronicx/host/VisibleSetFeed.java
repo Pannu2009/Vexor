@@ -15,15 +15,18 @@ import java.util.Objects;
 
 /**
  * Computes the visible section set fed into {@link HostRuntime}:
- * every section inside the render-distance box around the camera,
- * optionally frustum-culled, nearest/in-front first, capped.
+ * every section inside render distance around the camera, frustum-culled
+ * when a frustum is supplied, nearest/in-front first.
  *
- * <p>This is the observe-mode feed: a box + frustum scan, no occlusion
- * graph yet. It deliberately over-includes (sections behind walls are
- * meshed too) — coverage measured against this set is therefore a
- * conservative lower bound for suppression gating, never an overclaim.
- * The visibility lane's section graph can replace the scan later
- * without changing the {@link HostRuntime#setVisibleSections} seam.
+ * <p>Culling is real, not a cap: a section is kept only when its box
+ * (grown by one section, so camera rotation between refreshes and model
+ * overflow cannot pop geometry) intersects the frustum and its closest
+ * point is within {@code (renderDistance + 2)} chunks of the camera.
+ * The result is the full visible set and coverage is measured against
+ * all of it; callers must not truncate it, or suppression would engage
+ * while unmeshed sections outside the truncated prefix are on screen.
+ * It still over-includes occluded sections (no occlusion graph yet), so
+ * coverage stays a conservative lower bound, never an overclaim.
  *
  * <p>Recompute only when the camera section, render distance, or level
  * height range changes (the host glue does that); a full scan at render
@@ -67,23 +70,33 @@ public final class VisibleSetFeed {
         Objects.requireNonNull(view, "view");
         SectionKey centre = view.cameraSection();
         int radius = view.renderDistanceChunks();
-        List<SectionKey> out = new ArrayList<>();
+        double maxDist = (radius + 2.0) * SectionKey.SIZE;
+        double maxDistSq = maxDist * maxDist;
+        record Scored(SectionKey key, double priority) {
+        }
+        List<Scored> scored = new ArrayList<>();
         for (int sx = centre.x() - radius; sx <= centre.x() + radius; sx++) {
             for (int sz = centre.z() - radius; sz <= centre.z() + radius; sz++) {
                 for (int sy = view.minSectionY(); sy < view.maxSectionYExclusive(); sy++) {
-                    if (frustum != null && !frustum.isVisible(
-                            Aabb.ofSection(new SectionPos(sx, sy, sz), SectionKey.SIZE))) {
+                    Aabb box = Aabb.ofSection(new SectionPos(sx, sy, sz), SectionKey.SIZE);
+                    if (box.distanceSquaredTo(view.x(), view.y(), view.z()) > maxDistSq) {
                         continue;
                     }
-                    out.add(new SectionKey(sx, sy, sz));
+                    if (frustum != null && !frustum.isVisible(box.expanded(SectionKey.SIZE))) {
+                        continue;
+                    }
+                    SectionKey key = new SectionKey(sx, sy, sz);
+                    scored.add(new Scored(key, MeshRequestQueue.priorityFor(
+                            key, view.x(), view.y(), view.z(),
+                            view.lookX(), view.lookY(), view.lookZ())));
                 }
             }
         }
-        out.sort(Comparator.comparingDouble(key -> MeshRequestQueue.priorityFor(
-                key, view.x(), view.y(), view.z(),
-                view.lookX(), view.lookY(), view.lookZ())));
-        if (maxSections > 0 && out.size() > maxSections) {
-            return List.copyOf(out.subList(0, maxSections));
+        scored.sort(Comparator.comparingDouble(Scored::priority));
+        int limit = maxSections > 0 ? Math.min(maxSections, scored.size()) : scored.size();
+        List<SectionKey> out = new ArrayList<>(limit);
+        for (int i = 0; i < limit; i++) {
+            out.add(scored.get(i).key());
         }
         return List.copyOf(out);
     }
