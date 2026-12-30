@@ -23,14 +23,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(LevelRenderer.class)
 public abstract class ChronicExtraLevelRendererMixin {
 
-    @Inject(method = "setupRender", at = @At("RETURN"))
+    @Inject(method = "setupRender(Lnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/culling/Frustum;ZZ)V", at = @At("RETURN"))
     private void vexor$chronicxFrame(Camera camera, Frustum frustum,
                                      boolean hasForcedFrustum, boolean spectator,
                                      CallbackInfo ci) {
         ChronicXHost.onRenderFrame();
     }
 
-    @Inject(method = "renderSectionLayer", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "renderSectionLayer(Lnet/minecraft/client/renderer/RenderType;DDDLorg/joml/Matrix4f;Lorg/joml/Matrix4f;)V", at = @At("HEAD"), cancellable = true)
     private void vexor$chronicxLayer(RenderType renderLayer, double x, double y, double z,
                                      Matrix4f modelMatrix, Matrix4f projectionMatrix,
                                      CallbackInfo ci) {
@@ -59,21 +59,21 @@ public abstract class ChronicExtraLevelRendererMixin {
      * the running mappings the hook is a no-op and the per-section dirty
      * skip below still applies; vanilla rebuilds as before.
      */
-    @Inject(method = "compileSections", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(method = "compileSections(Lnet/minecraft/client/Camera;)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void vexor$chronicxCompileSections(Camera camera, CallbackInfo ci) {
         if (ChronicXHost.shouldSkipVanillaCompileAll()) {
             ci.cancel();
         }
     }
 
-    @Inject(method = "setBlocksDirty", at = @At("HEAD"))
+    @Inject(method = "setBlocksDirty(IIIIII)V", at = @At("HEAD"))
     private void vexor$dirtyArea(int minX, int minY, int minZ,
                                  int maxX, int maxY, int maxZ, CallbackInfo ci) {
         ChronicXHost.invalidateBlock(new net.minecraft.core.BlockPos(minX, minY, minZ));
         ChronicXHost.invalidateBlock(new net.minecraft.core.BlockPos(maxX, maxY, maxZ));
     }
 
-    @Inject(method = "setSectionDirtyWithNeighbors", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "setSectionDirtyWithNeighbors(III)V", at = @At("HEAD"), cancellable = true)
     private void vexor$dirtyNeighbors(int x, int y, int z, CallbackInfo ci) {
         // Decide before invalidation moves READY sections to STALE.
         // Cancel only when the centre and all six neighbours are
@@ -104,7 +104,7 @@ public abstract class ChronicExtraLevelRendererMixin {
         }
     }
 
-    @Inject(method = "setSectionDirty", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "setSectionDirty(IIIZ)V", at = @At("HEAD"), cancellable = true)
     private void vexor$dirtySection(int x, int y, int z, boolean important, CallbackInfo ci) {
         boolean skip = ChronicXHost.shouldSkipVanillaRebuild(x, y, z);
         ChronicXHost.invalidateSection(x, y, z);
@@ -114,7 +114,7 @@ public abstract class ChronicExtraLevelRendererMixin {
         }
     }
 
-    @Inject(method = "allChanged", at = @At("RETURN"))
+    @Inject(method = "allChanged()V", at = @At("RETURN"))
     private void vexor$allChanged(CallbackInfo ci) {
         ChronicXHost.onAllChanged();
     }

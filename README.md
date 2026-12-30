@@ -1,7 +1,7 @@
 # Vexor
 
 Vexor is a Minecraft 1.21.1 client optimization mod for NeoForge 21.1.x.
-Version 26.3. File count is kept
+Version 26.4. File count is kept
 organized by module, with per-module licence files under `licenses/`.
 
 ## Build requirements

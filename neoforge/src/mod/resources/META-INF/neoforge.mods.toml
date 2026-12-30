@@ -5,7 +5,7 @@ license = "Mixed; see licenses/THIRD-PARTY-NOTICES.md."
 [[mods]]
 modId = "vexor"
 
-version = "26.3"
+version = "26.4"
 displayName = "Vexor"
 
 logoFile = "vexor-icon.png" #optional

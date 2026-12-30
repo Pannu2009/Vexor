@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class ChronicExtraOptionsMixin extends Screen {
     protected ChronicExtraOptionsMixin(Component title) { super(title); }
     @Dynamic
-    @Inject(method = {"method_19828", "lambda$init$2"}, require = 0, at = @At("HEAD"), cancellable = true)
+    @Inject(method = "lambda$init$2()Lnet/minecraft/client/gui/screens/Screen;", require = 0, at = @At("HEAD"), cancellable = true)
     private void vexor$chronicExtra(CallbackInfoReturnable<Screen> ci) {
         ci.setReturnValue(ChronicExtraScreen.create(this));
     }
