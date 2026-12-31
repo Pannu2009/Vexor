@@ -674,11 +674,11 @@ public final class ChronicExtraScreen extends Screen {
             switch (key) {
                 case InputConstants.KEY_DOWN -> { moveFocus(1); return true; }
                 case InputConstants.KEY_UP -> { moveFocus(-1); return true; }
-                case InputConstants.KEY_PAGE_DOWN -> {
+                case InputConstants.KEY_PAGEDOWN -> {
                     scrollTarget = clampScroll(scrollTarget + layout.listH);
                     return true;
                 }
-                case InputConstants.KEY_PAGE_UP -> {
+                case InputConstants.KEY_PAGEUP -> {
                     scrollTarget = clampScroll(scrollTarget - layout.listH);
                     return true;
                 }
